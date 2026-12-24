@@ -105,7 +105,7 @@ export const landingTexts = defineTexts({
     'data.kept.paths': 'Folder paths',
     'data.kept.errors': 'The wording of errors',
     'data.service':
-      'The service listens on an address that only this computer can reach ({address}). There is no telemetry.',
+      'The service listens on an address that only this computer can reach ({address}). It shows your office only to browsers you have let in. There is no telemetry.',
     'data.saved':
       'So that your agents survive a restart, the service keeps one small file in its data folder on this computer. It holds only what the office can show anyway, such as names, states, projects, conversation names and the latest activity. Nothing listed under “Never leaves the hook” is in it.',
     'data.talk':
@@ -117,8 +117,9 @@ export const landingTexts = defineTexts({
     'install.packages': 'Downloads the packages the program uses.',
     'install.setup':
       'Builds the program and asks where to add the hooks: to all projects, to one project or nowhere for now. Your Claude Code settings are backed up first.',
-    'install.start': 'Starts the service and opens the office in your browser.',
-    'install.address': 'From then on the office is at {address}.',
+    'install.start': 'Starts the service, lets your browser in and opens the office.',
+    'install.address':
+      'From then on this browser finds it at {address}. To let another one in, run npm start -- --no-open and open the printed address there.',
     'install.autostart':
       'Optional. From then on the office starts in the background when you sign in, without opening a window or a browser tab. Windows only for now.',
     'install.systems':
@@ -265,7 +266,7 @@ export const landingTexts = defineTexts({
     'data.kept.paths': 'Klasör yolları',
     'data.kept.errors': 'Hataların metni',
     'data.service':
-      'Servis yalnız bu bilgisayardan ulaşılan bir adresi dinler ({address}). Kullanım verisi toplanmaz.',
+      'Servis yalnız bu bilgisayardan ulaşılan bir adresi dinler ({address}). Ofisini yalnız izin verdiğin tarayıcılara gösterir. Kullanım verisi toplanmaz.',
     'data.saved':
       'Servis, yeniden başlayınca ajanların kaybolmasın diye bu bilgisayardaki veri klasöründe küçük bir dosya tutar. İçinde yalnız ofisin zaten gösterebildikleri var: ad, durum, proje, sohbet adı ve son hareketler gibi. Hook’tan hiç çıkmayanlar orada da yoktur.',
     'data.talk':
@@ -277,8 +278,9 @@ export const landingTexts = defineTexts({
     'install.packages': 'Programın kullandığı paketleri indirir.',
     'install.setup':
       'Programı derler ve hook’ların nereye kurulacağını sorar: bütün projeler, tek proje ya da şimdilik hiçbiri. Claude Code ayarlarını önce yedekler.',
-    'install.start': 'Servisi başlatır ve ofisi tarayıcında açar.',
-    'install.address': 'Ofis bundan sonra {address} adresinde.',
+    'install.start': 'Servisi başlatır, tarayıcına izin verir ve ofisi açar.',
+    'install.address':
+      'Bu tarayıcı ofisi bundan sonra {address} adresinde bulur. Başka bir tarayıcıya izin vermek için npm start -- --no-open çalıştır, yazdığı adresi orada aç.',
     'install.autostart':
       'Yalnız istersen: ofis bundan sonra oturum açtığında arka planda başlar, pencere ya da tarayıcı sekmesi açmaz. Şimdilik yalnız Windows’ta çalışır.',
     'install.systems':

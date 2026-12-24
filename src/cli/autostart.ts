@@ -4,7 +4,7 @@ import { z } from '../core/schema';
 import launcher from './autostart-launcher.mjs?raw';
 import { Problem, type DataFolder } from './data';
 import { nodeCommand } from './hooks';
-import { waitFor, whoIsThere } from './running';
+import { foreignOffice, STARTED_BEFORE_UPDATE, waitFor, whoIsThere } from './running';
 import { startupEntry, type StartupEntry } from './startup-entry';
 
 export interface AutostartOptions {
@@ -53,9 +53,14 @@ export async function autostartOn(options: AutostartOptions): Promise<void> {
   const { data, dist, port, say, platform = process.platform, entry = startupEntry() } = options;
   if (platform !== 'win32') throw new Problem(ONLY_WINDOWS);
   const command = startupCommand(data, options.node ?? nodeCommand());
-  const occupant = await whoIsThere(port);
+  const occupant = await whoIsThere(data, port);
   if (occupant === 'other') {
     throw new Problem(`Port ${port} is used by another program. Choose another "port" in ${data.config} first.`);
+  }
+  if (occupant === 'foreign') {
+    throw new Problem(
+      `${foreignOffice(data, port)} Choose another "port" in ${data.config} first.\n${STARTED_BEFORE_UPDATE}`,
+    );
   }
 
   const env: Record<string, string> = { OFFICOMMAND_DATA_DIR: data.dir };
@@ -79,6 +84,7 @@ export async function autostartOn(options: AutostartOptions): Promise<void> {
   } else {
     say(`It is running now, without a window: http://127.0.0.1:${port}/app/`);
   }
+  say('The first time in a browser, open it with: npm start');
   say('To stop it: npm run stop');
 }
 
@@ -89,7 +95,7 @@ async function startHidden(
 ): Promise<void> {
   const logged = existsSync(data.log) ? statSync(data.log).size : 0;
   entry.run(command);
-  if (await waitFor(port, 'us', patience)) return;
+  if (await waitFor(data, port, 'us', patience)) return;
   const log = existsSync(data.log) ? readFileSync(data.log).subarray(logged).toString('utf8').trim() : '';
   throw new Problem(`The office did not start in the background, so autostart stays off.\n${log || 'It left no message.'}`);
 }

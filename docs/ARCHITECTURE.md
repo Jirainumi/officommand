@@ -41,7 +41,7 @@ load `office/OfficeView`, and `landing` may use `ui`.
 | Data folder | `~/.officommand` | `OFFICOMMAND_DATA_DIR` |
 | Claude Code settings | `~/.claude` | `CLAUDE_CONFIG_DIR` (Claude Code's own variable) |
 | Marker on our hook commands | `--officommand-hook` | none |
-| Browser storage key | `officommand.settings` | none |
+| Browser storage | `officommand.settings`, and `officommand.key` for the key of the browser | none |
 | Startup entry | `Officommand` under `HKCU\Software\Microsoft\Windows\CurrentVersion` | `OFFICOMMAND_STARTUP_KEY`, for tests only |
 
 Tests always set the overrides to a temporary folder, a free port and a registry key of their own. They never touch the
@@ -72,6 +72,26 @@ real home folder. The version is written in `package.json` only; code reads `VER
 
 The hook is built into one file and copied into the data folder, next to the settings and the token it reads. It
 must not import a package; that is why `core/event-names.ts` is separate from the schema.
+
+### Whose office it is (A)
+
+Any program can sit on the port, and any account on the computer can reach it. `hook/secrets.ts` derives everything from
+the token with HMAC-SHA-256, each with a purpose of its own:
+
+- `proofFor`: the answer to a random challenge at `ROUTES.proof`. `tellOffice` in `hook/office.ts` asks for it before
+  every message with the token, and sends the message over the same connection, so nobody can step in between. The hook
+  and all commands go through it. The port is part of the proof: a program on another port cannot fetch the answer from
+  the real office.
+- `browserKey`: what a browser presents. It is stored nowhere on our side, and renewing the token renews it.
+- `pageProofFor`: the same proof for pages, made with the key. `client/key.ts` checks it before the key is sent.
+
+`whoIsThere` in `cli/running.ts` knows four answers: `us`, `foreign` (an Officommand without our token), `other` and
+`nobody`. Only `us` is opened, stopped or told anything.
+
+A browser gets its key like this: the command has the service issue a one-time code (`service/access.ts`: random, 60
+seconds, at most five at a time) and opens `/app/#code=…`. A browser does not send that part of an address to anybody.
+The page removes it, trades it at `ROUTES.enter` and stores the key. It is not a cookie, because cookies on `127.0.0.1`
+are sent to every port. The log of autostart never contains a code (`--no-code`).
 
 ### Engine (A, demo)
 
@@ -149,12 +169,17 @@ documented for scripts and ends after a fraction of a second.
 
 `core/protocol.ts` and `ROUTES` in `core/runtime.ts`:
 
-- `ROUTES.live`: WebSocket, sends `LiveMessage` on connection and on change. The browser sends nothing.
+- `ROUTES.live`: WebSocket, sends `LiveMessage` on connection and on change. The browser sends nothing. It offers two
+  subprotocols, `LIVE_PROTOCOL` and its key. Without the right key the connection is closed with `NO_KEY` before anything
+  was sent.
+- `ROUTES.enter`: POST `{ code }`; answers `{ key }`.
 - `ROUTES.chat`: POST `ChatRequest`; answers with one `ChatEvent` per line, ending in `end` or `failure`.
 - `ROUTES.openConversation`: POST `{ sessionId }`; answers 204.
 - A refusal has a 4xx or 5xx status and the body `{ "code": FailureCode }`.
-- Requests that change something need the service's own origin; events and stopping need the token and no origin at all.
-- `GET /api/health` tells the commands whether the program on the port is this one.
+- `ROUTES.chat` and `ROUTES.openConversation` need the service's own origin and the key as `Bearer`; events, codes and
+  stopping need the token and no origin at all. Pages, the demo and `GET /api/health` are open.
+- `GET /api/health` says that this is an Officommand, but not whose. That takes the proof.
+- `POST /api/code` with the body `{}` answers `{ code }` for one browser.
 - `POST /api/stop` with the body `{}` answers 204, then does what Ctrl+C does. The service saves before it gives up the
   port, so a free port means that the next one may read the data folder.
 - Every page carries `CONTENT_SECURITY_POLICY`. `npm run preview` sends it too.
@@ -215,7 +240,10 @@ picture is on the screen.
 
 `app/index.html` starts `ui/main.tsx`; `?demo` opens the demo. `index.html` starts `landing/main.tsx`, which always uses
 the demo source. The demo source answers `ask` with prepared texts, so the chat panel can be built without a service.
-`service.chat` says whether to offer talking at all. The UI shows its no-connection screen while `link` is `lost`.
+`service.chat` says whether to offer talking at all. The UI shows its no-connection screen while `link` is `lost`, and
+says how to get a key while it is `locked`. A locked page without a key does not ask again; it waits for one from another
+tab (`storage` event) or in its own address (`hashchange`). One whose key was refused does ask again, more and more
+slowly: the office of another account may have been on the port. No usable answer to the proof counts as `lost`.
 
 The landing page is a tour through that office. `landing/stops.ts` says for every stop who it is about and where the
 camera stands, with one place in the picture for each of five window shapes. Until the office is drawn, and for good
@@ -252,6 +280,10 @@ service, which load their packages from `node_modules`).
 
 `npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run preview`, and `npm run check`
 for all checks. For one area: `npx vitest run src/office`, `npx eslint src/office`.
+
+The dev and the preview server speak to the running service in its own name. They therefore refuse foreign hosts and
+origins themselves (`vite.config.ts`). A browser stores its key per port, so the first time run
+`npm start -- --no-open` and open the printed address with `47616` or `47617` in place of the port.
 
 ## Styling and dependencies
 

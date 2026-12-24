@@ -167,6 +167,13 @@ export const uiTexts = defineTexts({
     'lost.setup': 'If you have never set it up, run this first:',
     'lost.waiting': 'You can leave this page open. It connects by itself.',
     'lost.demo': 'Show the demo meanwhile',
+    'locked.title': 'This browser needs a key',
+    'locked.why':
+      'The office is running. Only browsers that you let in can see it, so that other accounts on this computer cannot.',
+    'locked.start': 'Open a terminal in the project folder and run this. Once per browser is enough:',
+    'locked.code':
+      'It opens the office in your usual browser. For another browser, run this and open the printed address there within a minute. It works once:',
+    'locked.waiting': 'You can leave this page open. It goes on by itself as soon as this browser has the key.',
     copy: 'Copy',
     copied: 'Copied',
   },
@@ -336,6 +343,13 @@ export const uiTexts = defineTexts({
     'lost.setup': 'Daha önce hiç kurmadıysan önce bunu çalıştır:',
     'lost.waiting': 'Bu sayfayı açık bırakabilirsin. Servis açılınca kendiliğinden bağlanır.',
     'lost.demo': 'Bu arada demoya bak',
+    'locked.title': 'Bu tarayıcının anahtarı yok',
+    'locked.why':
+      'Ofis çalışıyor. Onu yalnız senin izin verdiğin tarayıcılar görebilir; bu bilgisayardaki başka hesaplar göremez.',
+    'locked.start': 'Proje klasöründe bir terminal aç ve bunu çalıştır. Her tarayıcı için bir kez yeter:',
+    'locked.code':
+      'Ofis her zamanki tarayıcında açılır. Başka bir tarayıcı kullanıyorsan bunu çalıştır ve yazdığı adresi bir dakika içinde o tarayıcıda aç. Adres bir kez kullanılır:',
+    'locked.waiting': 'Bu sayfayı açık bırakabilirsin. Anahtar gelince kendiliğinden devam eder.',
     copy: 'Kopyala',
     copied: 'Kopyalandı',
   },

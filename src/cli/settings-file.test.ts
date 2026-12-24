@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -184,6 +185,20 @@ describe('the settings file on disk', () => {
     expect(readFileSync(path, 'utf8')).toBe(text);
     expect(readdirSync(data.backups)).toEqual([]);
     expect(hookState(data, path)).toBe('broken');
+  });
+
+  it('is not touched when it is read-only, and a dry run says so as well', () => {
+    writeFileSync(path, settings);
+    chmodSync(path, 0o444);
+    for (const dryRun of [true, false]) {
+      expect(() => installHooks(data, path, dryRun)).toThrow(/was left untouched: it or its folder is read-only/);
+    }
+    expect(readFileSync(path, 'utf8')).toBe(settings);
+    expect(readdirSync(data.backups)).toEqual([]);
+    expect(readInstalls(data)).toEqual([]);
+    // Nothing to change, nothing to complain about.
+    expect(uninstallHooks(data, path, false)).toMatchObject({ changed: false });
+    chmodSync(path, 0o644);
   });
 
   it('is not overwritten when another program saves it at the same time', () => {

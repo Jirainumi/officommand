@@ -141,6 +141,20 @@ describe('switching on', () => {
     nothingLeft();
   });
 
+  it.runIf(process.platform === 'win32')('is refused while the office of somebody else has the port', async () => {
+    const theirs = createServer((_, res) => res.end('{"service":"officommand","version":"0.9.1"}'));
+    await new Promise<void>((resolve) => theirs.listen(options.port, '127.0.0.1', resolve));
+    const untouched = {
+      read: () => ({ command: null, switchedOff: false }),
+      write: () => expect.unreachable(),
+      run: () => expect.unreachable(),
+      remove: () => expect.unreachable(),
+    };
+    await expect(autostartOn({ ...options, entry: untouched })).rejects.toThrow(/not the one of this data folder/);
+    theirs.close();
+    expect(existsSync(options.data.launcher)).toBe(false);
+  });
+
   it('says on other systems that it does not exist there', async () => {
     const elsewhere = { ...options, platform: 'linux' as const };
     await expect(autostartOn(elsewhere)).rejects.toThrow(/only available on Windows/);
@@ -176,7 +190,7 @@ describe('the launcher', () => {
     const program = `process.stdout.write([...process.argv.slice(2), process.env.OFFICOMMAND_X].join(' ') + '\\n')`;
     const { code, output, log } = await launch(program);
     expect([code, output]).toEqual([0, '']);
-    expect(log).toMatch(/^\d{4}-\S+Z {2}start --no-open ğ\n$/);
+    expect(log).toMatch(/^\d{4}-\S+Z {2}start --no-open --no-code ğ\n$/);
   });
 
   it('says when the build is missing', async () => {

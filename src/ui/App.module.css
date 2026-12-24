@@ -16,10 +16,10 @@
 }
 
 /*
- * Hidden, not removed: the office would have to be built again when the service is back. The names above the agents
+ * Hidden, not removed: the office would have to be built again when the connection is back. The names above the agents
  * set their own visibility, so that alone would leave them on the screen.
  */
-.body[data-lost='true'] {
+.body[data-away='true'] {
   visibility: hidden;
   opacity: 0;
 }

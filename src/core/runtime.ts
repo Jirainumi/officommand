@@ -14,7 +14,22 @@ export const ROUTES = {
   events: '/api/events',
   chat: '/api/chat',
   openConversation: '/api/open-conversation',
+  /** Shows that the service knows the token, or to a page that it knows the key, without telling it. */
+  proof: '/api/proof',
+  /** Trades a one-time code for the key of the browsers. */
+  enter: '/api/enter',
 } as const;
+
+/** Stands before the one-time code in an address. A browser never sends this part of an address to anybody. */
+export const CODE_MARK = '#code=';
+
+/** What a page has the service sign with the key, together with a challenge. */
+export const PAGE_PROOF = 'officommand page proof';
+
+/** The page offers two names for the live connection: this one and the key, which so stays out of the address. */
+export const LIVE_PROTOCOL = 'officommand';
+/** Closes the live connection of a browser that has no key, or an old one. */
+export const NO_KEY = 4401;
 
 /** Sent with every page. No inline scripts or style tags, no data: fonts, no workers, no eval. */
 export const CONTENT_SECURITY_POLICY = [

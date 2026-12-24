@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { request } from 'node:http';
 import process from 'node:process';
 import { DEFAULT_PORT, ROUTES } from '../core/runtime';
 import { toHookEvent } from './filter';
 import { MUTE } from './mute';
+import { tellOffice } from './office';
 
 /**
  * Runs for every Claude Code event, as a single file copied into the data folder. It must never disturb Claude
@@ -38,29 +38,9 @@ async function main() {
     projectDir: process.env.CLAUDE_PROJECT_DIR,
     fileNames: config.fileNames === true,
   });
-  if (event) await send(event, Number(process.env.OFFICOMMAND_PORT || config.port || DEFAULT_PORT));
-}
-
-function send(event: object, port: number): Promise<void> {
-  const body = JSON.stringify(event);
-  return new Promise((resolve) => {
-    const req = request({
-      host: '127.0.0.1',
-      port,
-      path: ROUTES.events,
-      method: 'POST',
-      timeout: SEND_TIMEOUT_MS,
-      headers: {
-        'content-type': 'application/json',
-        'content-length': Buffer.byteLength(body),
-        authorization: `Bearer ${read('token').trim()}`,
-      },
-    });
-    req.on('response', () => resolve());
-    req.on('error', () => resolve());
-    req.on('timeout', () => resolve());
-    req.end(body);
-  });
+  if (!event) return;
+  const port = Number(process.env.OFFICOMMAND_PORT || config.port || DEFAULT_PORT);
+  await tellOffice(port, read('token').trim(), ROUTES.events, event, SEND_TIMEOUT_MS);
 }
 
 main().then(quit, quit);

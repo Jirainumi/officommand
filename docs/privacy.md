@@ -24,8 +24,9 @@ from the fields below and drops the rest inside its own process.
 | Name of the file, without its path. **Only if you set `fileNames` to `true`** | `basket.ts` |
 
 Three of these are free text: the name of the conversation, the description of a subagent and the name of the project
-folder. They are shown as they are. If you start Claude Code in your home folder, the project is called like that
-folder, which is often your user name.
+folder. They are shown as they are. The first two are usually written by the model, from what you asked for. They can
+repeat your prompt in other words, so a confidential detail can end up in them. If you start Claude Code in your home
+folder, the project is called like that folder, which is often your user name.
 
 ### How the hook knows that you are asked something
 
@@ -53,12 +54,37 @@ is on the list.
 ## The service
 
 - Listens on `127.0.0.1`, so other computers cannot reach it.
-- Accepts events and the command to stop only with a random token that is stored in the data folder.
+- Accepts events and our own commands only with a random token that is stored in the data folder.
+- Shows the office, answers questions and opens conversations only for browsers that have a key.
 - Refuses pages of other sites and unknown `Host` headers.
 - Limits size, rate and number of connections.
 - Works in memory and keeps one small copy of the office on disk, described below.
 
-Any program that runs under your user account can read the token, just as it can read your other files.
+### Who can see the office
+
+Every account on this computer can reach `127.0.0.1`. That is why a browser needs a key:
+
+- `npm start` opens the page with a code in the address. The page trades it for the key and removes it from the address.
+  A code works once, within 60 seconds. The browser stores the key and presents it from then on.
+- The key is calculated from the token but does not reveal it. With the key one can see the office, talk to agents if you
+  turned that on, and open conversations. One can neither send events nor stop the service.
+- To withdraw it from all browsers, run `npm run stop`, delete `~/.officommand/token` and run `npm start`.
+- The home page and the demo are open to everybody on this computer. They contain nothing of yours.
+
+The other way round, the hook and the commands do not trust whatever is on the port. Before they send the token or an
+event, the service has to prove that it knows the token. The page does the same before it presents its key.
+
+What remains:
+
+- While your office is off, any program on this computer can take the port and show a page of its own at the same
+  address. If you open that page, it can read what your browser has stored for this address, including the key. When
+  `npm start` says that the port is taken although your office is off, do not open the address, and renew the token as
+  above.
+- On macOS and Linux other accounts can usually see how programs were started, and so the code while the browser opens.
+  Whoever is faster can use it up. If your browser is then not let in, renew the token. `npm start -- --no-open` avoids
+  this, because it only prints the address.
+- Any program that runs under your user account can read the token and the key, just as it can read your other files.
+  So can administrators.
 
 ### How the service notices that you have answered
 
@@ -77,7 +103,7 @@ running sessions.
 
 In `~/.officommand`: your settings, the token, the copy of the hook, a list of the Claude Code settings files with our
 hooks in them, and backups of those files. The backups are complete copies, so they contain whatever you keep in your
-Claude Code settings. In the browser: theme, language and other choices from the settings menu.
+Claude Code settings. In the browser: its key, and theme, language and other choices from the settings menu.
 
 ### Starting with the computer
 

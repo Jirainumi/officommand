@@ -9,6 +9,20 @@
 5. In Claude Code, `/hooks` lists the active hooks. `"disableAllHooks": true` in any settings file turns off all of
    them.
 6. If you use `OFFICOMMAND_PORT` or `OFFICOMMAND_DATA_DIR`, Claude Code needs the same values as the service.
+7. The hooks need Claude Code 2.1.139 or newer, and the Node.js they were installed with. With a version manager, or if
+   Claude Code runs in WSL, see [installation](installation.md#nvm-fnm-volta-and-other-version-managers).
+
+## "This browser needs a key"
+
+The office runs, but this browser was not let in yet, or the token was renewed since. Run `npm start` in the project
+folder. It opens your usual browser. For another one run `npm start -- --no-open` and open the printed address there. The
+page that is waiting goes on by itself.
+
+- The address works once, within 60 seconds. If it was too late, run the command again.
+- `127.0.0.1` and `localhost` are two different addresses for a browser, and so is another port. Each needs its own key.
+- A private window forgets the key when it is closed.
+- If a new address does not work even at the first try, another account may have used the code. See
+  [privacy](privacy.md#who-can-see-the-office).
 
 ## The office forgets agents after a restart
 
@@ -24,7 +38,19 @@ again.
 ## "Port 47615 is used by another program"
 
 Choose another `port` in `~/.officommand/config.json` and start again. The hook reads the same file, so nothing else has
-to change.
+to change. The browser has to be let in again at the new address, which `npm start` does.
+
+## The office on the port "is not the one of this data folder"
+
+It did not prove that it knows the token in your data folder. It gets no events from you, and is neither opened nor
+stopped.
+
+- Another account on this computer runs its own office: choose another `port` as above.
+- It is yours but was started before an update: press Ctrl+C in its window. If it has none, sign out of the computer and
+  in again.
+- It is yours but was started with another data folder: set `OFFICOMMAND_DATA_DIR` to that folder and run the command
+  again.
+- You have deleted the token while it was running: end it as after an update.
 
 ## The page is blank after an update
 
@@ -43,16 +69,21 @@ use `npm run autostart -- on` instead of `npm start`.
 "Windows does not see the new entry" means that the terminal keeps changes to itself. That happens in terminals inside
 some other apps, such as the Claude desktop app. Open PowerShell from the Start menu and run the command there.
 
-## `npm run stop` does not stop it
+## Files "are in the way"
 
-- "Does not know this command": the office was started before an update. Press Ctrl+C in its window.
-- "Started with another data folder": set `OFFICOMMAND_DATA_DIR` to the folder it was started with and run the command
-  again.
+The data folder already contains files with names that Officommand uses, but not its hook. That happens when
+`OFFICOMMAND_DATA_DIR` names a folder that is used for something else. Choose another folder, or move the files.
 
 ## The settings file "was left untouched"
 
-Claude Code's settings file is not valid JSON, or its hooks have an unexpected form. The message names the file and the
-reason. Repair it and run the command again. Comments are not allowed in it.
+- Claude Code's settings file is not valid JSON, or its hooks have an unexpected form. The message names the file and the
+  reason. Repair it and run the command again. Comments are not allowed in it.
+- Or the file is read-only, or another program holds it. Make it writable or close the program, and run the command
+  again. The other projects have been taken care of in the meantime.
+
+## PowerShell: "running scripts is disabled on this system"
+
+Write `npm.cmd` in place of `npm`. See [installation](installation.md#powershell).
 
 ## An agent keeps "waiting for you" although I answered
 

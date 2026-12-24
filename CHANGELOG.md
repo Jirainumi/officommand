@@ -4,6 +4,21 @@ Versions follow [Semantic Versioning](https://semver.org): the middle number goe
 with a fix. 0.9.0 is the first version with a published state of the code. The ones before it are steps of the
 development, numbered afterwards; they cannot be downloaded separately.
 
+## 0.9.2 (2026-12-25)
+
+Security and safety, found in a review of the whole program. Before the update run `npm run stop`.
+
+- Only browsers you have let in can see the office, talk to agents and open conversations. `npm start` lets your usual
+  browser in, once is enough. Before, other accounts on the same computer could look in
+- The hook and the commands send nothing before the service has proved that it belongs to your data folder. The office of
+  another account is neither opened nor stopped
+- `--dry-run` also holds when npm keeps the option to itself, and commands that do not know it refuse it
+- `remove` deletes only our own backups, setup leaves files of others in the data folder alone, and read-only settings
+  files are not touched
+- A reminder to keep hooks for a single project out of git
+- The development server refuses other websites
+- Documents: which Claude Code version the hooks need, version managers, WSL, PowerShell, shared computers
+
 ## 0.9.1 (2026-12-24)
 
 - The details of a waiting agent say how soon the office notices a permission you have already given

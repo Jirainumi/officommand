@@ -17,12 +17,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { HookEvent } from '../core/event';
 import { liveMessageSchema, type ChatEvent, type LiveMessage } from '../core/protocol';
-import { CONTENT_SECURITY_POLICY } from '../core/runtime';
+import { CONTENT_SECURITY_POLICY, LIVE_PROTOCOL, NO_KEY } from '../core/runtime';
 import { MUTE } from '../hook/mute';
+import { browserKey, pageProofFor, proofFor } from '../hook/secrets';
 import { rateLimit } from './limits';
 import { startService, type Service, type ServiceOptions } from './server';
 
 const TOKEN = 'test-token';
+const KEY = browserKey(TOKEN);
 const SESSION = '550e8400-e29b-41d4-a716-446655440000';
 
 let root: string;
@@ -105,7 +107,8 @@ const event = (more: Partial<HookEvent> = {}): HookEvent => ({
 });
 const report = (more: Partial<HookEvent> = {}, to = service) =>
   call('POST', '/api/events', hook, JSON.stringify(event(more)), to);
-const page = (to = service) => ({ ...json, origin: `http://127.0.0.1:${to.port}` });
+const stranger = (to = service) => ({ ...json, origin: `http://127.0.0.1:${to.port}` });
+const page = (to = service) => ({ ...stranger(to), authorization: `Bearer ${KEY}` });
 
 function installFake(folder: string): void {
   const fake = join(import.meta.dirname, 'fake-claude.mjs');
@@ -125,8 +128,8 @@ const alive = (pid: number) => {
   }
 };
 
-function watch(headers: Record<string, string> = {}, to = service) {
-  const socket = new WebSocket(`ws://127.0.0.1:${to.port}/live`, {
+function watch(headers: Record<string, string> = {}, to = service, names = [LIVE_PROTOCOL, KEY]) {
+  const socket = new WebSocket(`ws://127.0.0.1:${to.port}/live`, names, {
     headers: { origin: to.address, ...headers },
   });
   const messages: LiveMessage[] = [];
@@ -216,11 +219,13 @@ describe('who may talk to the service', () => {
   it('no page of another site', async () => {
     for (const origin of ['https://evil.example', 'null', `https://127.0.0.1:${service.port}`, 'http://localhost']) {
       expect(await watch({ origin }).ended).toContain('403');
-      const { status } = await call('POST', '/api/open-conversation', { ...json, origin }, '{}');
-      expect(status).toBe(403);
+      for (const path of ['/api/open-conversation', '/api/chat', '/api/enter']) {
+        expect((await call('POST', path, { ...page(), origin }, '{}')).status).toBe(403);
+      }
     }
-    const noOrigin = await call('POST', '/api/open-conversation', json, '{}');
-    expect(noOrigin.status).toBe(403);
+    const noOrigin = { ...json, authorization: page().authorization };
+    expect((await call('POST', '/api/open-conversation', noOrigin, '{}')).status).toBe(403);
+    expect((await call('POST', '/api/enter', noOrigin, '{}')).status).toBe(403);
   });
 
   it('no sender of events without the token, and no web page even with it', async () => {
@@ -236,6 +241,82 @@ describe('who may talk to the service', () => {
       expect((await call('POST', '/api/events', headers, body)).status).toBe(403);
     }
     expect((await report()).status).toBe(204);
+  });
+
+  it('proves that it knows the token, without telling it', async () => {
+    const challenge = 'c'.repeat(43);
+    const ask = (body: object, headers: Record<string, string> = json) =>
+      call('POST', '/api/proof', headers, JSON.stringify(body));
+    const { status, body } = await ask({ challenge });
+    expect([status, body]).toEqual([200, JSON.stringify({ proof: proofFor(TOKEN, service.port, challenge) })]);
+    // Of no use to a program on another port that passes the challenge on.
+    expect(body).not.toContain(proofFor(TOKEN, service.port + 1, challenge));
+    for (const other of ['', 'short', 'c'.repeat(44), 'officommand browser key']) {
+      expect((await ask({ challenge: other })).status).toBe(400);
+    }
+    expect((await ask({ challenge }, { ...json, origin: 'https://evil.example' })).status).toBe(403);
+    // A page knows only the key.
+    const { body: forPage } = await ask({ challenge }, stranger());
+    expect(forPage).toBe(JSON.stringify({ proof: pageProofFor(KEY, challenge) }));
+  });
+});
+
+describe('the key of the browsers', () => {
+  const enter = (code: string, headers = stranger()) => call('POST', '/api/enter', headers, JSON.stringify({ code }));
+
+  it('is given for a one-time code, once', async () => {
+    const code = service.newCode();
+    const first = await enter(code);
+    expect([first.status, first.body]).toEqual([200, JSON.stringify({ key: KEY })]);
+    expect(first.headers['cache-control']).toBe('no-store');
+    const second = await enter(code);
+    expect([second.status, second.body]).toEqual([403, '{"code":"forbidden"}']);
+    expect((await enter('x'.repeat(22))).status).toBe(403);
+    expect((await enter('')).status).toBe(400);
+  });
+
+  it('is not the token, and the token does not work in its place', async () => {
+    expect(KEY).not.toContain(TOKEN);
+    expect((await call('POST', '/api/events', { ...json, authorization: `Bearer ${KEY}` }, '{}')).status).toBe(403);
+    expect((await call('POST', '/api/stop', { ...json, authorization: `Bearer ${KEY}` }, '{}')).status).toBe(403);
+    expect(await watch({}, service, [LIVE_PROTOCOL, TOKEN]).ended).toBe(NO_KEY);
+  });
+
+  it('cannot be found by trying', async () => {
+    const results = [];
+    for (let i = 0; i < 21; i++) results.push((await enter('x'.repeat(22))).status);
+    expect(results).toEqual([...Array(20).fill(403), 429]);
+    expect((await enter(service.newCode())).status).toBe(429);
+  });
+
+  it('is needed to see the office, to ask and to open a conversation', async () => {
+    await report({ title: 'Rework the basket' });
+    for (const names of [[], [LIVE_PROTOCOL], [LIVE_PROTOCOL, `${KEY}x`]]) {
+      const viewer = watch({}, service, names);
+      expect(await viewer.ended).toBe(NO_KEY);
+      expect(viewer.messages).toEqual([]);
+    }
+    const body = JSON.stringify({ sessionId: SESSION });
+    for (const headers of [stranger(), { ...stranger(), authorization: `Bearer ${KEY}x` }, { ...hook, ...stranger() }]) {
+      expect((await call('POST', '/api/open-conversation', headers, body)).status).toBe(403);
+      expect((await call('POST', '/api/chat', headers, '{}')).status).toBe(403);
+    }
+    expect(opened).toEqual([]);
+  });
+
+  it('is not repeated by the service', async () => {
+    const viewer = watch();
+    await viewer.until(() => true);
+    expect(viewer.socket.protocol).toBe(LIVE_PROTOCOL);
+  });
+
+  it('is only handed out to who has the token', async () => {
+    for (const headers of [json, { ...json, authorization: `Bearer ${KEY}` }, { ...hook, origin: service.address }]) {
+      expect((await call('POST', '/api/code', headers, '{}')).status).toBe(403);
+    }
+    const { status, body } = await call('POST', '/api/code', hook, '{}');
+    expect(status).toBe(200);
+    expect((await enter(JSON.parse(body).code)).status).toBe(200);
   });
 });
 
@@ -256,6 +337,19 @@ describe('the stop command', () => {
     expect(stops).toBe(0);
     expect((await call('POST', '/api/stop', hook, '{}')).status).toBe(204);
     expect(stops).toBe(1);
+  });
+
+  it('does not wait for a browser without a key that does not hang up', async () => {
+    const socket = connect(service.port, '127.0.0.1');
+    socket.write(
+      `GET /live HTTP/1.1\r\nHost: 127.0.0.1:${service.port}\r\nOrigin: ${service.address}\r\nConnection: Upgrade\r\n` +
+        'Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\n\r\n',
+    );
+    await new Promise((resolve) => socket.once('data', resolve));
+    const begin = performance.now();
+    await service.close();
+    expect(performance.now() - begin).toBeLessThan(2_500);
+    socket.destroy();
   });
 
   it('frees the port only after everything is saved', async () => {

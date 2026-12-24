@@ -1,13 +1,26 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
-import type { Plugin } from 'vite';
+import type { Plugin, ProxyOptions } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { CONTENT_SECURITY_POLICY, DEFAULT_PORT, ROUTES } from './src/core/runtime.ts';
+import { isOwnHost, isOwnOrigin } from './src/service/access.ts';
 
 const service = `http://127.0.0.1:${process.env.OFFICOMMAND_PORT ?? DEFAULT_PORT}`;
-/** The service refuses foreign hosts and origins, so the dev server speaks in its name. */
-const toService = { target: service, changeOrigin: true, headers: { origin: service } };
+/**
+ * The service refuses foreign hosts and origins. The dev server speaks to it in the name of the service, so it has to
+ * refuse them itself. Browsers leave the origin out only when a page reads from its own server.
+ */
+const toService: ProxyOptions = {
+  target: service,
+  changeOrigin: true,
+  headers: { origin: service },
+  bypass({ method, headers, socket }) {
+    const port = socket.localPort!;
+    const isPlainRead = headers.origin === undefined && method === 'GET' && headers.upgrade === undefined;
+    if (!isOwnHost(headers.host, port) || !(isPlainRead || isOwnOrigin(headers.origin, port))) return false;
+  },
+};
 
 const LICENSE_LIST = 'licenses.json';
 

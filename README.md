@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  Version 0.9.1 · MIT license · by Jirainumi · English and Turkish
+  Version 0.9.2 · MIT license · by Jirainumi · English and Turkish
 </p>
 
 Every agent is a character with a name and a look of its own. You can tell at a glance who is working, who is done
@@ -114,9 +114,12 @@ npm start
 `setup` installs the packages, builds the program and asks where the hooks should go: all projects, one project or
 nowhere yet. `start` runs the service and opens `http://127.0.0.1:47615/app/`. Ctrl+C or `npm run stop` stops it.
 
+Only browsers you have let in can see the office. `npm start` lets your usual one in, and once is enough. For another
+browser run `npm start -- --no-open` and open the address it prints there. Both also work while the office is running.
+
 To look around first, open the demo with `/app/?demo`, or run `npm run simulate` in a second terminal.
 
-The Claude desktop app alone is enough, except for two things that need the
+The hooks need Claude Code 2.1.139 or newer. The Claude desktop app alone is enough, except for two things that need the
 [Claude Code command line](https://code.claude.com/docs/en/setup): noticing soon that you have given a permission,
 and talking to agents. Talking is off by default and also needs you to sign in once by running `claude`.
 
@@ -159,6 +162,9 @@ restart. File names and talking to agents are off until you turn them on. The fu
 - Only Claude Code is supported.
 - Developed and tested on Windows. macOS and Linux are supported by design but have not been tried yet. Starting
   together with the computer exists only on Windows.
+- Other accounts on the same computer cannot see your office. While it is off, though, another program can take its place
+  at the same address, and administrators can read everything. More in
+  [docs/privacy.md](docs/privacy.md#who-can-see-the-office).
 
 <details>
 <summary><strong>More of them, in detail</strong></summary>

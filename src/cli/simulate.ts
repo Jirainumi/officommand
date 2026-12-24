@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { ROUTES, SIMULATED } from '../core/runtime';
 import { toHookEvent } from '../hook/filter';
-import { Problem } from './data';
+import { Problem, type DataFolder } from './data';
+import { foreignOffice, tell, whoIsThere } from './running';
 
 type Beat = [seconds: number, session: 'a' | 'b', input: Record<string, unknown>];
 
@@ -38,7 +39,7 @@ const STORY: Beat[] = [
 const TITLES = { a: 'Simulation: tidy up the styles', b: 'Simulation: update the packages' };
 
 /** `speed` 1 takes half a minute. */
-export async function simulate(port: number, token: string, speed: number): Promise<number> {
+export async function simulate(data: DataFolder, port: number, speed: number): Promise<number> {
   // Not a UUID on purpose: the service never tries to open a conversation for such an id.
   const run = randomBytes(3).toString('hex');
   const begin = Date.now();
@@ -48,24 +49,17 @@ export async function simulate(port: number, token: string, speed: number): Prom
       { ...input, session_id: `${SIMULATED}${run}-${session}`, session_title: TITLES[session] },
       { at: Date.now(), projectDir: 'simulation', fileNames: false },
     );
-    await send(port, token, event);
+    await send(data, port, event!);
   }
   return STORY.length;
 }
 
-async function send(port: number, token: string, event: object | null): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(`http://127.0.0.1:${port}${ROUTES.events}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify(event),
-    });
-  } catch {
-    throw new Problem(`Nothing answers on port ${port}. Start Officommand first: npm start`);
-  }
-  if (response.status === 403) {
-    throw new Problem('The service did not accept our token. Was it started with another data folder?');
-  }
-  if (!response.ok) throw new Problem(`Port ${port} answered with ${response.status}. Is it Officommand?`);
+async function send(data: DataFolder, port: number, event: object): Promise<void> {
+  const reply = await tell(data, port, ROUTES.events, event);
+  if (reply?.status === 204) return;
+  if (reply) throw new Problem(`The office answered with ${reply.status}. Please try again.`);
+  const occupant = await whoIsThere(data, port);
+  if (occupant === 'foreign') throw new Problem(foreignOffice(data, port));
+  if (occupant === 'other') throw new Problem(`Port ${port} is used by another program.`);
+  throw new Problem(`Nothing answers on port ${port}. Start Officommand first: npm start`);
 }

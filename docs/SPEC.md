@@ -4,7 +4,7 @@ Bu belge ürünün **ne yaptığını** anlatır, **nasıl yazılacağını** de
 hazır metin yoktur. Mimari, görünüm ve bütün metinler bu projede baştan tasarlanır.
 
 - Sahibi ve tek telif sahibi: **Jirainumi**. Lisans: MIT, yalnız bu adla.
-- Sürüm: **v0.9.1** (SemVer): yeni özellik ortadaki sayıyı, düzeltme son sayıyı artırır. Kod numarayı yalnız
+- Sürüm: **v0.9.2** (SemVer): yeni özellik ortadaki sayıyı, düzeltme son sayıyı artırır. Kod numarayı yalnız
   `package.json` içinden okur; ne zaman ne geldiği `CHANGELOG.md` içindedir.
 
 ## 0. Bağımsızlık kuralı
@@ -98,6 +98,11 @@ türü (test, derleme, git, kurulum…) hook'un içinde sabit bir kelimeye çevr
 - Dosya adları varsayılan olarak gitmez. Kullanıcı ayardan açarsa yalnız dosyanın adı gider, yolu gitmez.
 - Servis yalnız `127.0.0.1` dinler. Olay göndermek rastgele üretilmiş yerel bir anahtar ister. Başka sitelerden
   gelen istekler ve yabancı `Host` başlıkları reddedilir. Boyut, hız ve bağlantı sınırları vardır.
+- Canlı ofis, ajanla konuşma ve sohbet açma bir **tarayıcı anahtarı** ister; aynı bilgisayardaki başka hesaplar ofisi
+  böylece göremez. Anahtarı `npm start` verir: sayfayı bir kez kullanılan, kısa ömürlü bir kodla açar. Her tarayıcıda
+  bir kez yeter. Anahtarı olmayan tarayıcı ne yapması gerektiğini görür. Demo ve ana sayfa anahtar istemez.
+- Hook ve komutlar, karşılarındaki servisin bu veri klasörüne ait olduğunu doğrulamadan ne olay ne de anahtar gönderir.
+- Portta başkasının ofisi çalışıyorsa program onu açmaz ve durdurmaz, ne yapılacağını söyler.
 - Servis çalışırken her şeyi bellekte tutar. Yeniden başlayınca kaldığı yerden sürsün diye son durumun küçük bir
   kopyasını veri klasöründeki tek bir dosyaya yazar. Dosyada yalnız ofiste zaten görünebilen bilgiler olur; hook'un
   servise göndermediği hiçbir şey orada da olmaz.

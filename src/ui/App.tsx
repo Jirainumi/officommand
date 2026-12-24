@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useOffice, useTexts } from '../client';
+import { isAway } from '../client/source';
 import { waitingAgents } from './agents';
 import styles from './App.module.css';
 import { CameraBar } from './CameraBar';
@@ -7,6 +8,7 @@ import { Chat } from './Chat';
 import controls from './controls.module.css';
 import { Details } from './Details';
 import { NoConnection } from './NoConnection';
+import { NoKey } from './NoKey';
 import { Notes } from './Notes';
 import { Notice } from './Notice';
 import { Side } from './Side';
@@ -46,11 +48,12 @@ export function App() {
     <div className={styles.app}>
       <TopBar />
       {link === 'lost' && <NoConnection />}
+      {link === 'locked' && <NoKey />}
       <div
         className={styles.body}
         data-panel={Boolean(selected ?? chat)}
         data-chat={chat !== null}
-        data-lost={link === 'lost'}
+        data-away={isAway(link)}
       >
         <Side />
         <Stage />

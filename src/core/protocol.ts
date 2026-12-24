@@ -56,6 +56,12 @@ export type ChatEvent = z.infer<typeof chatEventSchema>;
 /** POST ROUTES.openConversation. Answers 204, or a refusal. */
 export const openConversationSchema = z.strictObject({ sessionId: z.uuid() });
 
+/** POST ROUTES.enter: the one-time code from the address, for the key that all browsers of this office share. */
+export const enterSchema = z.strictObject({ code: z.string().regex(/^[\w-]{22}$/) });
+export const enteredSchema = z.object({ key: z.string().regex(/^[\w-]{43}$/) });
+/** What POST ROUTES.proof answers. */
+export const provenSchema = z.object({ proof: z.string().regex(/^[\w-]{43}$/) });
+
 /** Address that opens a session in the Claude desktop app, or `null` when the id is not a real session's. */
 export function conversationUrl(sessionId: string): string | null {
   return openConversationSchema.safeParse({ sessionId }).success

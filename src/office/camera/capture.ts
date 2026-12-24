@@ -1,4 +1,5 @@
 import type { useOffice } from '../../client';
+import { isAway } from '../../client/source';
 import { isInside } from '../../client/store';
 
 /**
@@ -9,7 +10,7 @@ export function captureMouse(canvas: HTMLElement, office: typeof useOffice): () 
   const isHeld = () => document.pointerLockElement === canvas;
   const mayHold = () => {
     const { camera, chat, link } = office.getState();
-    return isInside(camera) && !chat && link !== 'lost' && document.hasFocus();
+    return isInside(camera) && !chat && !isAway(link) && document.hasFocus();
   };
   const letGo = () => {
     if (isHeld()) document.exitPointerLock();

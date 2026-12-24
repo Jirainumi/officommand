@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveMessage } from '../core/protocol';
+import { LIVE_PROTOCOL, NO_KEY } from '../core/runtime';
+// eslint-disable-next-line no-restricted-imports -- only here: both ends have to sign the same way
+import { pageProofFor } from '../hook/secrets';
+import { KEY_STORAGE } from './key';
 import { liveSource } from './live';
 import type { Link } from './source';
 
@@ -9,14 +13,16 @@ class FakeSocket {
     return FakeSocket.all.at(-1)!;
   }
   onmessage?: (event: { data: string }) => void;
-  onclose?: () => void;
+  onclose?: (event: { code: number }) => void;
   readonly url: string;
-  constructor(url: URL) {
+  readonly names: string[];
+  constructor(url: URL, names: string[]) {
     this.url = url.href;
+    this.names = names;
     FakeSocket.all.push(this);
   }
-  close() {
-    this.onclose?.();
+  close(code = 1006) {
+    this.onclose?.({ code });
   }
   say(message: unknown) {
     this.onmessage?.({ data: typeof message === 'string' ? message : JSON.stringify(message) });
@@ -29,27 +35,43 @@ const empty: LiveMessage = {
   service: { version: '1.2.3', chat: false },
 };
 
+const KEY = 'k'.repeat(43);
+let stored: Map<string, string>;
+let page: EventTarget;
+let address: URL;
+
 beforeEach(() => {
   FakeSocket.all = [];
+  stored = new Map();
+  page = new EventTarget();
+  address = new URL('http://127.0.0.1:47615/app/?x=1');
   vi.useFakeTimers();
   vi.stubGlobal('WebSocket', FakeSocket);
-  vi.stubGlobal('location', { href: 'http://127.0.0.1:47615/app/?x=1' });
+  vi.stubGlobal('location', address);
+  vi.stubGlobal('history', { replaceState: (_: unknown, __: string, to: string) => (address.href = new URL(to, address).href) });
+  vi.stubGlobal('localStorage', {
+    getItem: (name: string) => stored.get(name) ?? null,
+    setItem: (name: string, value: string) => void stored.set(name, value),
+  });
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
+const connect = () => {
+  const links: Link[] = [];
+  const messages: LiveMessage[] = [];
+  const close = liveSource.open({
+    link: (link) => links.push(link),
+    office: (message) => messages.push(message),
+  });
+  return { links, messages, close };
+};
+
 describe('the live connection', () => {
-  const connect = () => {
-    const links: Link[] = [];
-    const messages: LiveMessage[] = [];
-    const close = liveSource.open({
-      link: (link) => links.push(link),
-      office: (message) => messages.push(message),
-    });
-    return { links, messages, close };
-  };
 
   it('talks to the service that served the page', () => {
     connect();
@@ -106,6 +128,152 @@ describe('the live connection', () => {
   });
 });
 
+describe('the key of this browser', () => {
+  /** Signing takes its own time, whatever the clock of the test says. */
+  const connected = (count = 1) => vi.waitFor(() => expect(FakeSocket.all).toHaveLength(count));
+  /** A service that knows the key, or something else on its port. */
+  const serve = (known = KEY, answer: () => Response | Promise<Response> = () => Response.json({ key: KEY })) => {
+    const traded: unknown[] = [];
+    vi.stubGlobal('fetch', async (route: string, init: RequestInit) => {
+      expect(JSON.stringify(init)).not.toContain(KEY);
+      if (route === '/api/proof') {
+        return Response.json({ proof: pageProofFor(known, JSON.parse(init.body as string).challenge) });
+      }
+      traded.push([route, init.body, address.href]);
+      return answer();
+    });
+    return traded;
+  };
+  const elsewhere = (key: string) => {
+    stored.set(key, KEY);
+    page.dispatchEvent(Object.assign(new Event('storage'), { key }));
+  };
+
+  it('is presented beside the address, never in it', async () => {
+    stored.set(KEY_STORAGE, KEY);
+    serve();
+    connect();
+    await connected();
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL, KEY]);
+    expect(FakeSocket.last.url).not.toContain(KEY);
+  });
+
+  it('is not told to an office that does not know it, but tried again in case ours comes back', async () => {
+    stored.set(KEY_STORAGE, KEY);
+    serve('x'.repeat(43));
+    const { links } = connect();
+    await connected();
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL]);
+    FakeSocket.last.close(NO_KEY);
+    expect(links).toEqual(['locked']);
+    serve();
+    await connected(2);
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL, KEY]);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ['nobody answers', () => Promise.reject(new TypeError('no network'))],
+    ['the service is too busy', () => Response.json({ code: 'tooMany' }, { status: 429 })],
+    ['the service is failing', () => Response.json({ proof: 'x'.repeat(43) }, { status: 500 })],
+    ['another program answers', () => new Response('hello')],
+    ['the answer has another form', () => Response.json({ proof: 'x' })],
+  ])('is kept for later when %s', async (_, answer) => {
+    stored.set(KEY_STORAGE, KEY);
+    vi.stubGlobal('fetch', async () => answer());
+    const { links } = connect();
+    await vi.waitFor(() => expect(links).toEqual(['lost']));
+    expect(FakeSocket.all).toEqual([]);
+    serve();
+    await connected();
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL, KEY]);
+  });
+
+  it('comes in exchange for the code in the address, which disappears first', async () => {
+    address.hash = '#code=abc';
+    const traded = serve();
+    const { links } = connect();
+    expect(FakeSocket.all).toEqual([]);
+    await connected();
+    expect(traded).toEqual([['/api/enter', '{"code":"abc"}', 'http://127.0.0.1:47615/app/?x=1']]);
+    expect([...stored]).toEqual([[KEY_STORAGE, KEY]]);
+    expect(FakeSocket.all.map(({ names }) => names)).toEqual([[LIVE_PROTOCOL, KEY]]);
+    expect(links).toEqual([]);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ['was used before', () => Response.json({ code: 'forbidden' }, { status: 403 })],
+    ['gets a strange answer', () => Response.json({ key: 'a b' })],
+    ['meets no service', () => Promise.reject(new TypeError('no network'))],
+  ])('stays the one from before when the code %s', async (_, answer) => {
+    stored.set(KEY_STORAGE, KEY);
+    address.hash = '#code=abc';
+    serve(KEY, answer);
+    connect();
+    await connected();
+    expect(FakeSocket.all.map(({ names }) => names)).toEqual([[LIVE_PROTOCOL, KEY]]);
+  });
+
+  it('is waited for quietly, until another tab gets it', async () => {
+    serve();
+    const { links } = connect();
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL]);
+    FakeSocket.last.close(NO_KEY);
+    vi.advanceTimersByTime(60_000);
+    elsewhere('officommand.settings');
+    expect([links, FakeSocket.all.length]).toEqual([['locked'], 1]);
+    elsewhere(KEY_STORAGE);
+    await connected(2);
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL, KEY]);
+    // An open connection is not disturbed.
+    elsewhere(KEY_STORAGE);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it('is used at once when it arrives while the page is still being refused', async () => {
+    serve();
+    const { links } = connect();
+    elsewhere(KEY_STORAGE);
+    FakeSocket.last.close(NO_KEY);
+    await connected(2);
+    expect([links, FakeSocket.last.names]).toEqual([[], [LIVE_PROTOCOL, KEY]]);
+  });
+
+  it('is also taken from an address opened in the same tab', async () => {
+    const { close } = connect();
+    FakeSocket.last.close(NO_KEY);
+    const traded = serve();
+    address.hash = '#code=abc';
+    page.dispatchEvent(new Event('hashchange'));
+    await connected(2);
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL, KEY]);
+    close();
+    address.hash = '#code=def';
+    page.dispatchEvent(new Event('hashchange'));
+    elsewhere(KEY_STORAGE);
+    await vi.advanceTimersByTimeAsync(100);
+    expect([traded.length, FakeSocket.all.length]).toEqual([1, 2]);
+  });
+
+  it('is not what is missing when the service is off', () => {
+    const { links } = connect();
+    FakeSocket.last.close();
+    expect(links).toEqual(['lost']);
+  });
+
+  it('holds until the page closes when the browser blocks the storage', async () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    address.hash = '#code=abc';
+    serve();
+    connect();
+    await connected();
+    expect(FakeSocket.last.names).toEqual([LIVE_PROTOCOL, KEY]);
+  });
+});
+
 describe('asking an agent', () => {
   const request = { agentId: 's1', question: 'What now?', language: 'en' } as const;
   const ask = async (response: Response | Error) => {
@@ -140,6 +308,14 @@ describe('asking an agent', () => {
       '{"type":"end"}\n',
     );
     expect(await ask(answer)).toEqual({ text: 'Şu an test yazıyorum.', outcome: 'complete' });
+  });
+
+  it('presents the key', async () => {
+    stored.set(KEY_STORAGE, KEY);
+    let headers: unknown;
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => ((headers = init.headers), Promise.resolve(new Response())));
+    await liveSource.openConversation('s1');
+    expect(headers).toMatchObject({ authorization: `Bearer ${KEY}` });
   });
 
   it('reports how it went wrong', async () => {

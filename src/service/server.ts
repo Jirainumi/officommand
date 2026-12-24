@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -9,14 +8,17 @@ import { hookEventSchema } from '../core/event';
 import {
   chatRequestSchema,
   conversationUrl,
+  enterSchema,
   openConversationSchema,
   type ChatEvent,
   type FailureCode,
   type LiveMessage,
 } from '../core/protocol';
-import { CONTENT_SECURITY_POLICY, ROUTES } from '../core/runtime';
+import { CONTENT_SECURITY_POLICY, LIVE_PROTOCOL, NO_KEY, ROUTES } from '../core/runtime';
 import { z } from '../core/schema';
 import { VERSION } from '../core/version';
+import { browserKey, pageProofFor, proofFor } from '../hook/secrets';
+import { isOwnHost, isOwnOrigin, isSame, oneTimeCodes } from './access';
 import { askClaude, CHAT_SETTINGS, CHAT_SETTINGS_FILE, sessionStatuses } from './claude';
 import { staticFiles } from './files';
 import { rateLimit } from './limits';
@@ -26,11 +28,14 @@ import { officeMemory } from './memory';
 export const HEALTH_ROUTE = '/api/health';
 /** Asks the service to save and stop. Protected like the events. */
 export const STOP_ROUTE = '/api/stop';
+/** Hands out a one-time code for a browser. Protected like the events. */
+export const CODE_ROUTE = '/api/code';
+export const CODE_SECONDS = 60;
 export const HEALTH = { service: 'officommand', version: VERSION };
 
 export interface ServiceOptions {
   port: number;
-  /** What the hook has to present to send events. */
+  /** What the hook has to present to send events. The key of the browsers is derived from it. */
   token: string;
   webRoot: string;
   dataFolder: string;
@@ -51,12 +56,15 @@ export interface ServiceOptions {
 const SECOND = 1_000;
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_VIEWERS = 20;
+const MAX_CODES = 5;
 const MAX_CONNECTIONS = 200;
 /** A viewer that cannot keep up skips updates; the next one is complete anyway. */
 const MAX_BACKLOG_BYTES = 1024 * 1024;
 const GATHER_MS = 100;
 /** Looks become rarer the longer a wait lasts: a twentieth of the time so far, up to this. */
 const LONGEST_LOOK_GAP = 15 * SECOND;
+/** A fixed form, so that nobody can have something else signed. */
+const proofSchema = z.strictObject({ challenge: z.string().regex(/^[\w-]{43}$/) });
 /** After a look that failed. The reason, such as an old Claude Code, does not go away at once. */
 const LOOK_REST = 5 * 60 * SECOND;
 
@@ -89,16 +97,15 @@ export async function startService(options: ServiceOptions) {
   const allowEvent = rateLimit(1_000, 5 * SECOND);
   const allowOpening = rateLimit(5, 30 * SECOND);
   const allowQuestion = rateLimit(10, 5 * 60 * SECOND);
+  const allowEntering = rateLimit(20, 60 * SECOND);
+  const codes = oneTimeCodes(MAX_CODES, CODE_SECONDS * SECOND);
+  const key = browserKey(token);
   const answers = new Set<AbortController>();
   if (chat) writeFileSync(join(dataFolder, CHAT_SETTINGS_FILE), JSON.stringify(CHAT_SETTINGS));
 
   let closing: Promise<void> | undefined;
 
   let port = options.port;
-  const isOwnHost = (host: string | undefined) =>
-    host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-  const isOwnOrigin = (origin: string | undefined) =>
-    origin?.startsWith('http://') === true && isOwnHost(origin.slice('http://'.length));
 
   // ---- sending the office to the viewers
 
@@ -146,12 +153,10 @@ export async function startService(options: ServiceOptions) {
 
   // ---- requests
 
-  const expected = createHash('sha256').update(`Bearer ${token}`).digest();
-  const hasToken = (req: IncomingMessage) =>
-    timingSafeEqual(createHash('sha256').update(req.headers.authorization ?? '').digest(), expected);
+  const presents = (req: IncomingMessage, secret: string) => isSame(req.headers.authorization ?? '', `Bearer ${secret}`);
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!isOwnHost(req.headers.host)) throw new Refused(421, 'forbidden');
+    if (!isOwnHost(req.headers.host, port)) throw new Refused(421, 'forbidden');
     const url = address(req);
     if (!url) throw new Refused(400, 'invalid');
     const { pathname } = url;
@@ -163,9 +168,20 @@ export async function startService(options: ServiceOptions) {
     }
     if (req.method !== 'POST') return reply(res, 405, 'Not allowed');
 
-    if (pathname === ROUTES.events || pathname === STOP_ROUTE) {
-      // Neither the hook nor the stop command is a web page. Whatever sends an origin is one.
-      if (req.headers.origin !== undefined || !hasToken(req)) throw new Refused(403, 'forbidden');
+    if (pathname === ROUTES.proof) {
+      // Asked before the token or the key is sent, so it cannot ask for them.
+      const isPage = req.headers.origin !== undefined;
+      if (isPage && !isOwnOrigin(req.headers.origin, port)) throw new Refused(403, 'forbidden');
+      const { challenge } = await body(req, proofSchema);
+      return reply(res, 200, { proof: isPage ? pageProofFor(key, challenge) : proofFor(token, port, challenge) });
+    }
+    if (pathname === ROUTES.events || pathname === STOP_ROUTE || pathname === CODE_ROUTE) {
+      // Neither the hook nor our commands are web pages. Whatever sends an origin is one.
+      if (req.headers.origin !== undefined || !presents(req, token)) throw new Refused(403, 'forbidden');
+      if (pathname === CODE_ROUTE) {
+        await body(req, z.strictObject({}));
+        return reply(res, 200, { code: codes.issue(Date.now()) });
+      }
       if (pathname === STOP_ROUTE) {
         await body(req, z.strictObject({}));
         res.writeHead(204, { connection: 'close' }).end(options.onStop);
@@ -178,8 +194,17 @@ export async function startService(options: ServiceOptions) {
       publishSoon();
       return void res.writeHead(204).end();
     }
+    if (pathname === ROUTES.enter) {
+      if (!isOwnOrigin(req.headers.origin, port)) throw new Refused(403, 'forbidden');
+      if (!allowEntering(Date.now())) throw new Refused(429, 'tooMany');
+      const { code } = await body(req, enterSchema);
+      if (!codes.use(code, Date.now())) throw new Refused(403, 'forbidden');
+      return reply(res, 200, { key });
+    }
     if (pathname === ROUTES.openConversation || pathname === ROUTES.chat) {
-      if (!isOwnOrigin(req.headers.origin) || isRemote(req)) throw new Refused(403, 'forbidden');
+      if (!isOwnOrigin(req.headers.origin, port) || isRemote(req) || !presents(req, key)) {
+        throw new Refused(403, 'forbidden');
+      }
       return pathname === ROUTES.chat ? answer(req, res) : openConversation(req, res);
     }
     reply(res, 404, 'Not found');
@@ -237,21 +262,30 @@ export async function startService(options: ServiceOptions) {
 
   // ---- the live connection
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: 1024,
+    perMessageDeflate: false,
+    // Never repeats the key.
+    handleProtocols: (names) => names.has(LIVE_PROTOCOL) && LIVE_PROTOCOL,
+  });
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy());
     const welcome =
       !closing &&
       address(req)?.pathname === ROUTES.live &&
-      isOwnHost(req.headers.host) &&
-      isOwnOrigin(req.headers.origin) &&
+      isOwnHost(req.headers.host, port) &&
+      isOwnOrigin(req.headers.origin, port) &&
       viewers.size < MAX_VIEWERS;
     if (!welcome) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    const [, given = ''] = (req.headers['sec-websocket-protocol'] ?? '').split(',');
     sockets.handleUpgrade(req, socket, head, (viewer) => {
+      viewer.on('error', () => viewer.terminate());
+      // Said on the open connection, because a page is not told why one could not be opened.
+      if (!isSame(given.trim(), key)) return viewer.close(NO_KEY);
       const remote = isRemote(req);
       viewers.set(viewer, { remote });
       viewer.on('close', () => viewers.delete(viewer));
-      viewer.on('error', () => viewer.terminate());
       // Browsers have nothing to say here.
       viewer.on('message', () => viewer.close(1008));
       send(viewer, remote);
@@ -278,6 +312,7 @@ export async function startService(options: ServiceOptions) {
   return {
     port,
     address: `http://127.0.0.1:${port}`,
+    newCode: () => codes.issue(Date.now()),
     close: () => (closing ??= shutDown()),
   };
 
@@ -292,7 +327,7 @@ export async function startService(options: ServiceOptions) {
     await memory.finish();
     const closed = new Promise((resolve) => server.close(resolve));
     setTimeout(() => {
-      for (const viewer of viewers.keys()) viewer.terminate();
+      for (const viewer of sockets.clients) viewer.terminate();
       server.closeAllConnections();
     }, 500).unref();
     server.closeIdleConnections();

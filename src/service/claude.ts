@@ -150,7 +150,8 @@ export async function sessionStatuses(
       output += chunk;
       if (output.length > MAX_LIST_LENGTH) stop();
     });
-    if (code !== 0 || signal.aborted) return null;
+    // Stopped for its length, it can still have ended by itself first, and then with 0.
+    if (code !== 0 || output.length > MAX_LIST_LENGTH || signal.aborted) return null;
     const statuses = new Map<string, SessionStatus | undefined>();
     for (const { sessionId, status } of sessionListSchema.parse(JSON.parse(output))) {
       if (sessionId === undefined) continue;

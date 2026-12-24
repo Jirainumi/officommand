@@ -12,7 +12,6 @@ import {
   prepareData,
   Problem,
   readInstalls,
-  readToken,
 } from './data';
 import { autostartOff, autostartOn, autostartStatus, startsThis } from './autostart';
 import { hookState, installHooks, settingsPath, uninstallHooks, type HookState, type Scope } from './hooks';
@@ -39,7 +38,8 @@ Options
   --project <folder>    setup, hooks: only this project
   --dry-run             hooks install, hooks uninstall, remove: show what would change, change nothing
   --hooks <where>       setup: all, project or none, instead of asking
-  --no-open             start: do not open the browser
+  --no-open             start: do not open the browser, print an address for it instead
+  --no-code             start: with --no-open, do not print that address
   --speed <number>      simulate: 1 takes half a minute
   --delete-data         remove: delete the data folder without asking
   --keep-data           remove: keep it without asking`;
@@ -54,7 +54,15 @@ async function main(): Promise<void> {
   if (rest.length > 0 || (action && command !== 'hooks' && command !== 'autostart')) {
     throw new Problem(`I do not understand "${positionals.join(' ')}".\n\n${HELP}`);
   }
-  const dryRun = values['dry-run'];
+  // Some versions of npm for PowerShell keep the option to themselves and leave only this trace of it.
+  const dryRun = values['dry-run'] || process.env.npm_config_dry_run === 'true';
+  const wanted = positionals.join(' ');
+  if (dryRun && !['hooks install', 'hooks uninstall', 'remove'].includes(wanted)) {
+    throw new Problem(
+      `"${wanted}" has no dry run, so it was not carried out. --dry-run works with hooks install, hooks uninstall and\n` +
+        'remove. If you did not ask for it, it is switched on in the settings of npm: npm config delete dry-run',
+    );
+  }
   const scope: Scope = values.project
     ? { kind: 'project', folder: projectFolder(values.project) }
     : { kind: 'all' };
@@ -73,6 +81,7 @@ async function main(): Promise<void> {
       };
       const service = await start(data, join(dist, 'web'), {
         openBrowser: !values['no-open'],
+        showCode: !values['no-code'],
         say,
         onStop: () => stopping || stop(),
       });
@@ -99,7 +108,7 @@ async function main(): Promise<void> {
       if (!(speed > 0)) throw new Problem('--speed has to be a number above 0.');
       if (!existsSync(data.token)) throw new Problem('Nothing is set up yet. Run: npm run setup');
       say('Two made-up sessions are visiting the office.');
-      const sent = await simulate(loadConfig(data).port, readToken(data), speed);
+      const sent = await simulate(data, loadConfig(data).port, speed);
       return say(`Done, ${sent} events were sent.`);
     }
     case 'remove':
@@ -119,6 +128,7 @@ function readArguments() {
         speed: { type: 'string', default: '1' },
         'dry-run': { type: 'boolean', default: false },
         'no-open': { type: 'boolean', default: false },
+        'no-code': { type: 'boolean', default: false },
         'delete-data': { type: 'boolean', default: false },
         'keep-data': { type: 'boolean', default: false },
       },
@@ -185,8 +195,13 @@ function report({ path, changed, created, backup }: Change, dryRun: boolean, ver
 
 function install(scope: Scope, dryRun: boolean): void {
   if (!dryRun) prepareData(data, builtHook());
-  report(installHooks(data, settingsPath(scope), dryRun), dryRun, 'Hooks installed');
-  if (!dryRun) say('Claude Code usually notices this by itself. If an open session does not show up, restart it.');
+  const change = installHooks(data, settingsPath(scope), dryRun);
+  report(change, dryRun, 'Hooks installed');
+  if (dryRun) return;
+  if (scope.kind === 'project' && change.created) {
+    say('This file holds paths of this computer. If the project is in git, keep it out: add .claude/settings.local.json to .gitignore');
+  }
+  say('Claude Code usually notices this by itself. If an open session does not show up, restart it.');
 }
 
 /** The settings of all projects, and every project we have ever been installed for. */
@@ -247,7 +262,7 @@ async function remove(dryRun: boolean, deleteIt: boolean, keepIt: boolean): Prom
         (await question(`Also delete ${data.dir} with your settings, the token, the backups and the saved office? [y/N] `)) ?? '',
       ));
   if (!agreed) return say(`Kept: ${data.dir}`);
-  if ((await whoIsThere(portInUse())) === 'us') {
+  if ((await whoIsThere(data, portInUse())) === 'us') {
     throw new Problem(
       `Officommand is still running and would write to ${data.dir} again.\n` +
         'Stop it with: npm run stop\nThen run this command once more. The folder was not deleted.',

@@ -40,6 +40,6 @@ if (missing) {
   );
 } else {
   Object.assign(process.env, env);
-  process.argv = [process.execPath, files[0], 'start', '--no-open'];
+  process.argv = [process.execPath, files[0], 'start', '--no-open', '--no-code'];
   await import(pathToFileURL(files[0]).href);
 }

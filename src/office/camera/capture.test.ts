@@ -63,6 +63,7 @@ it.each<[string, () => void]>([
   ['leaves', () => office.getState().leave()],
   ['talks to somebody', () => office.getState().openChat('a')],
   ['loses the connection', () => office.setState({ link: 'lost' })],
+  ['needs a new key', () => office.setState({ link: 'locked' })],
   ['turns to another window', () => dispatchEvent(new Event('blur'))],
   ['closes or reloads the page', () => dispatchEvent(new Event('pagehide'))],
   ['sees the office go away', () => stop()],

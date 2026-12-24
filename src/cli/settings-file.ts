@@ -1,5 +1,7 @@
 import {
+  accessSync,
   chmodSync,
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -10,11 +12,11 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { applyEdits, modify, type JSONPath } from 'jsonc-parser';
 import { EVENT_NAMES } from '../core/event-names';
 import { HOOK_MARKER } from '../core/runtime';
-import { Problem } from './data';
+import { backupName, Problem } from './data';
 
 type Json = Record<string, unknown>;
 
@@ -209,11 +211,13 @@ export function changeSettings(
   }
 
   const result: Change = { path, changed: after !== before, created, backup: null };
+  if (result.changed && !created && isReadOnly(target)) {
+    throw new Problem(`${path} was left untouched: it or its folder is read-only. Make it writable, then run this command again.`);
+  }
   if (!result.changed || dryRun) return result;
 
   if (!created) {
-    const time = new Date().toISOString().replace(/[:.]/g, '-');
-    result.backup = join(backups, `${time}-${basename(path)}`);
+    result.backup = join(backups, backupName(path));
     mkdirSync(backups, { recursive: true, mode: 0o700 });
     copyFileSync(target, result.backup);
     chmodSync(result.backup, 0o600);
@@ -225,6 +229,17 @@ export function changeSettings(
   mkdirSync(dirname(target), { recursive: true });
   replaceFile(target, bom + after, created ? null : original);
   return result;
+}
+
+/** Whoever made it read-only meant it. Replacing the file would work all the same on some systems, so this is asked. */
+function isReadOnly(path: string): boolean {
+  if ((statSync(path).mode & 0o222) === 0) return true;
+  try {
+    for (const place of [path, dirname(path)]) accessSync(place, constants.W_OK);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 function replaceFile(target: string, text: string, expected: string | null): void {
@@ -249,7 +264,8 @@ function renameWithPatience(from: string, to: string): void {
       return renameSync(from, to);
     } catch (error) {
       const { code } = error as NodeJS.ErrnoException;
-      if (attempt === 10 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) throw error;
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) throw error;
+      if (attempt === 10) throw new Problem(`${to} was left untouched: another program holds it (${code}). Please try again.`);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     }
   }

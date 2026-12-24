@@ -4,8 +4,9 @@ import {
   liveMessageSchema,
   type ChatEvent,
 } from '../core/protocol';
-import { ROUTES } from '../core/runtime';
+import { LIVE_PROTOCOL, NO_KEY, ROUTES } from '../core/runtime';
 import type { z } from '../core/schema';
+import { enter, isKnown, KEY_STORAGE, loadKey, takeCode } from './key';
 import { Refusal, type Source } from './source';
 
 const FIRST_RETRY_MS = 500;
@@ -16,33 +17,67 @@ export const liveSource: Source = {
     let stopped = false;
     let retries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let socket: WebSocket;
+    let connecting = false;
+    let socket: WebSocket | undefined;
 
-    const connect = () => {
+    const retry = (link: 'lost' | 'locked') => {
+      sink.link(link);
+      timer = setTimeout(connect, Math.min(FIRST_RETRY_MS * 2 ** retries++, SLOWEST_RETRY_MS));
+    };
+    const connect = async () => {
+      if (stopped || connecting || socket) return;
+      clearTimeout(timer);
+      connecting = true;
+      const key = loadKey();
+      // While our service is off, another program can sit on its port. It is not told the key.
+      const known = key === null ? false : await isKnown(key);
+      connecting = false;
+      if (stopped) return;
+      if (known === null) return retry('lost');
       const url = new URL(ROUTES.live, location.href);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(url);
+      socket = new WebSocket(url, known ? [LIVE_PROTOCOL, key!] : [LIVE_PROTOCOL]);
       socket.onmessage = ({ data }) => {
         if (stopped) return;
         const message = parseJson(liveMessageSchema, data);
         // Something that does not speak our protocol, or a service newer than this page.
-        if (!message) return socket.close();
+        if (!message) return socket?.close();
         retries = 0;
         sink.link('open');
         sink.office(message);
       };
-      socket.onclose = () => {
+      socket.onclose = ({ code }) => {
+        socket = undefined;
         if (stopped) return;
-        sink.link('lost');
-        timer = setTimeout(connect, Math.min(FIRST_RETRY_MS * 2 ** retries++, SLOWEST_RETRY_MS));
+        if (code !== NO_KEY) return retry('lost');
+        // Another tab may have got a new one just now.
+        if (loadKey() !== key) return void connect();
+        // The office of somebody else can be there for a while, and ours come back. Without a key, asking is useless.
+        if (key) retry('locked');
+        else sink.link('locked');
       };
     };
 
-    connect();
+    const letIn = () => {
+      const code = takeCode();
+      if (code) void enter(code).then(connect);
+      return code !== null;
+    };
+    // Another tab has got a key.
+    const keyChanged = ({ key }: StorageEvent) => {
+      if (key === KEY_STORAGE) void connect();
+    };
+    addEventListener('storage', keyChanged);
+    // An address with a code was opened in this very tab, which does not load the page again.
+    addEventListener('hashchange', letIn);
+
+    if (!letIn()) void connect();
     return () => {
       stopped = true;
       clearTimeout(timer);
-      socket.close();
+      removeEventListener('storage', keyChanged);
+      removeEventListener('hashchange', letIn);
+      socket?.close();
     };
   },
 
@@ -67,7 +102,7 @@ async function post(route: string, body: unknown, signal?: AbortSignal): Promise
   try {
     response = await fetch(route, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${loadKey() ?? ''}` },
       body: JSON.stringify(body),
       signal,
     });

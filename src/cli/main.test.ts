@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,8 @@ import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { LiveMessage } from '../core/protocol';
+import { LIVE_PROTOCOL } from '../core/runtime';
+import { browserKey, proofFor } from '../hook/secrets';
 import { findClaude } from '../service/claude';
 
 let root: string;
@@ -77,6 +79,19 @@ async function run(...args: string[]) {
   const { seen, ended } = launch(...args);
   return { code: await ended, output: seen.output };
 }
+const officeAddress = () => `http://127.0.0.1:${env.OFFICOMMAND_PORT}`;
+const token = () => readFileSync(join(home, 'data', 'token'), 'utf8').trim();
+const watch = () =>
+  new WebSocket(`${officeAddress().replace('http', 'ws')}/live`, [LIVE_PROTOCOL, browserKey(token())], {
+    origin: officeAddress(),
+  });
+/** What the page does with the code in its address. */
+const enter = (output: string) =>
+  fetch(`${officeAddress()}/api/enter`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: officeAddress() },
+    body: JSON.stringify({ code: /\/app\/#code=(\S+)\n/.exec(output)?.[1] }),
+  });
 const settings = () => join(home, 'claude', 'settings.json');
 const writeSettings = (text: string) => {
   mkdirSync(join(home, 'claude'), { recursive: true });
@@ -90,7 +105,7 @@ describe('setup and remove', () => {
     expect(output).toContain('no hooks were installed');
     expect(existsSync(settings())).toBe(false);
     expect(readdirSync(join(home, 'data')).sort()).toEqual(['backups', 'config.json', 'hook.mjs', 'token']);
-    expect(output).not.toContain(readFileSync(join(home, 'data', 'token'), 'utf8').trim());
+    expect(output).not.toContain(token());
   });
 
   it('leaves the settings as they were, byte for byte', async () => {
@@ -112,10 +127,58 @@ describe('setup and remove', () => {
     expect(existsSync(join(home, 'data'))).toBe(false);
   });
 
+  it('takes a dry run for one when npm has kept the option to itself', async () => {
+    await run('setup', '--hooks', 'none');
+    env.npm_config_dry_run = 'true';
+    expect((await run('hooks', 'install')).output).toBe(`Would change: ${settings()} (new file)\n`);
+    expect(existsSync(settings())).toBe(false);
+
+    delete env.npm_config_dry_run;
+    await run('hooks', 'install');
+    const installed = readFileSync(settings(), 'utf8');
+    env.npm_config_dry_run = 'true';
+    expect((await run('hooks', 'uninstall')).output).toContain('Would change');
+    expect((await run('remove', '--delete-data')).output).toContain('Would ask before deleting');
+    expect(readFileSync(settings(), 'utf8')).toBe(installed);
+    expect(existsSync(join(home, 'data', 'token'))).toBe(true);
+  });
+
+  it.each(['setup', 'start', 'stop', 'autostart off', 'simulate', 'hooks status', 'hooks'])(
+    'refuses a dry run where there is none, before anything happens: %s',
+    async (command) => {
+      const refused = { code: 1, output: expect.stringContaining(`"${command}" has no dry run`) };
+      // Should this ever fail, at least no browser opens.
+      const words = [...command.split(' '), '--no-open'];
+      expect(await run(...words, '--dry-run')).toEqual(refused);
+      env.npm_config_dry_run = 'true';
+      expect(await run(...words)).toEqual(refused);
+      expect(readdirSync(home)).toEqual([]);
+    },
+  );
+
+  it('goes on with the other projects when one has read-only settings', async () => {
+    const local = (name: string) => join(home, name, '.claude', 'settings.local.json');
+    for (const name of ['one', 'two']) {
+      mkdirSync(join(home, name));
+      await run('hooks', 'install', '--project', name);
+    }
+    const before = readFileSync(local('one'), 'utf8');
+    chmodSync(local('one'), 0o444);
+    const { code, output } = await run('remove', '--delete-data');
+    chmodSync(local('one'), 0o644);
+    expect([code, output]).toEqual([1, expect.stringContaining(`${local('one')} was left untouched`)]);
+    expect(readFileSync(local('one'), 'utf8')).toBe(before);
+    expect(existsSync(local('two'))).toBe(false);
+    expect((await run('remove', '--delete-data')).code).toBe(0);
+    expect(existsSync(local('one'))).toBe(false);
+  });
+
   it('finds the hooks of single projects again', async () => {
     mkdirSync(join(home, 'my shop'));
     const local = join(home, 'my shop', '.claude', 'settings.local.json');
-    expect((await run('setup', '--project', 'my shop')).code).toBe(0);
+    const first = await run('setup', '--project', 'my shop');
+    expect([first.code, first.output]).toEqual([0, expect.stringContaining('.gitignore')]);
+    expect((await run('hooks', 'install', '--project', 'my shop')).output).not.toContain('.gitignore');
     expect(existsSync(local)).toBe(true);
     expect(existsSync(settings())).toBe(false);
     await run('remove', '--delete-data');
@@ -167,17 +230,23 @@ describe('start and simulate', () => {
   it('shows a simulated office, says when it runs already, and stops', async () => {
     const service = launch('start', '--no-open');
     await expect.poll(() => service.seen.output, { timeout: 5_000 }).toContain('is running');
-    const address = `http://127.0.0.1:${env.OFFICOMMAND_PORT}`;
+    const address = officeAddress();
     expect(await (await fetch(`${address}/app/`)).text()).toBe('app');
 
+    const running = `Officommand is already running: ${address}/app/\nTo stop it: npm run stop\n`;
+    expect(await run('start', '--no-open', '--no-code')).toEqual({ code: 0, output: running });
     const again = await run('start', '--no-open');
-    expect([again.code, again.output]).toEqual([
-      0,
-      `Officommand is already running: ${address}/app/\nTo stop it: npm run stop\n`,
-    ]);
+    expect([again.code, again.output.startsWith(running)]).toEqual([0, true]);
+    expect(again.output).toContain('It works once, within 60 seconds');
+    for (const output of [service.seen.output, again.output]) {
+      expect(await (await enter(output)).json()).toEqual({ key: browserKey(token()) });
+      expect((await enter(output)).status).toBe(403);
+      expect(output).not.toContain(token());
+      expect(output).not.toContain(browserKey(token()));
+    }
 
     const seen: LiveMessage[] = [];
-    const socket = new WebSocket(`${address.replace('http', 'ws')}/live`, { origin: address });
+    const socket = watch();
     socket.on('message', (text) => seen.push(JSON.parse(String(text))));
     expect((await run('simulate', '--speed', '20')).output).toContain('Done');
     const agents = seen.flatMap((message) => message.agents);
@@ -225,8 +294,7 @@ describe('start and simulate', () => {
     hook.stdin.end(JSON.stringify(input));
     await new Promise((resolve) => hook.on('close', resolve));
     const agents = async () => {
-      const address = `http://127.0.0.1:${env.OFFICOMMAND_PORT}`;
-      const socket = new WebSocket(`${address.replace('http', 'ws')}/live`, { origin: address });
+      const socket = watch();
       const text = await new Promise((resolve) => socket.on('message', resolve));
       socket.close();
       return (JSON.parse(String(text)) as LiveMessage).agents;
@@ -264,9 +332,45 @@ describe('start and simulate', () => {
   });
 });
 
+describe('the office of somebody else', () => {
+  it('is neither opened nor stopped nor told anything, and does not keep us from leaving', async () => {
+    const theirs = launch('start', '--no-open');
+    await expect.poll(() => theirs.seen.output, { timeout: 5_000 }).toContain('Ctrl+C');
+    const other = env.OFFICOMMAND_DATA_DIR;
+    env.OFFICOMMAND_DATA_DIR = join(home, 'mine');
+
+    const start = await run('start');
+    expect([start.code, start.output]).toEqual([1, expect.stringMatching(/not the one of this data folder[^]*another "port"/)]);
+    expect(start.output).not.toContain('#code=');
+    const simulate = await run('simulate');
+    expect([simulate.code, simulate.output]).toEqual([1, expect.stringContaining('not the one of this data folder')]);
+    expect((await run('stop')).code).toBe(1);
+    expect(await run('remove', '--delete-data')).toEqual({ code: 0, output: expect.stringContaining('Deleted: ') });
+
+    env.OFFICOMMAND_DATA_DIR = other;
+    expect((await run('stop')).output).toContain('was stopped');
+  }, 15_000);
+
+  it('gets neither token nor event when it only pretends to be an Officommand', async () => {
+    await run('setup', '--hooks', 'none');
+    let heard = '';
+    const impostor = createServer((req, res) => {
+      heard += JSON.stringify([req.method, req.url, req.headers]);
+      req.on('data', (chunk) => (heard += chunk));
+      const proof = proofFor('a guess', Number(env.OFFICOMMAND_PORT), 'x');
+      req.on('end', () => res.end(JSON.stringify(req.method === 'GET' ? { service: 'officommand', version: '9' } : { proof })));
+    });
+    await new Promise<void>((resolve) => impostor.listen(Number(env.OFFICOMMAND_PORT), '127.0.0.1', resolve));
+    for (const command of ['start', 'stop', 'simulate']) expect((await run(command)).code).toBe(1);
+    impostor.close();
+    expect(heard).toContain('/api/proof');
+    expect(heard).not.toMatch(/authorization|SessionStart|\/api\/(events|stop|code)/);
+    expect(heard).not.toContain(token());
+  }, 15_000);
+});
+
 describe('stop', () => {
   const session = '550e8400-e29b-41d4-a716-446655440000';
-  const token = () => readFileSync(join(home, 'data', 'token'), 'utf8').trim();
   const report = () =>
     fetch(`http://127.0.0.1:${env.OFFICOMMAND_PORT}/api/events`, {
       method: 'POST',
@@ -308,7 +412,7 @@ describe('stop', () => {
       env.OFFICOMMAND_DATA_DIR = join(home, dir);
       if (dir === 'set up') await run('setup', '--hooks', 'none');
       const { code, output } = await run('stop');
-      expect([code, output]).toEqual([1, expect.stringContaining('started with another data folder')]);
+      expect([code, output]).toEqual([1, expect.stringContaining('not the one of this data folder')]);
     }
     env.OFFICOMMAND_DATA_DIR = own;
     expect((await run('stop')).output).toContain('was stopped');
@@ -323,6 +427,7 @@ describe('stop', () => {
       const log = readFileSync(join(home, 'data', 'autostart.log'), 'utf8');
       expect(log).toContain('Officommand is running');
       expect(log).not.toContain(session);
+      expect(log).not.toContain('#code=');
 
       expect((await run('remove', '--dry-run')).output).toContain('Would switch autostart off.');
       const early = await run('remove', '--delete-data');

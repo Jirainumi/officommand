@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hookEventSchema } from '../core/event';
 import { HOOK_MARKER } from '../core/runtime';
 import { MUTE } from './mute';
+import { proofFor } from './secrets';
 
 const SECRET = 'hunter2-SECRET';
 const input = {
@@ -23,8 +24,11 @@ let root: string;
 let hook: string;
 let server: Server;
 let port: number;
+/** What came after the proof, and all that came at all. */
 let received: { url?: string; authorization?: string; everything: string; body: string }[] = [];
+let heard: string;
 let answering = true;
+let prove: (challenge: string, res: ServerResponse) => string;
 
 /** The hook as users get it: built, then copied alone into a folder with an awkward name. */
 beforeAll(async () => {
@@ -41,12 +45,10 @@ beforeAll(async () => {
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
       const { url, headers } = req;
-      received.push({
-        url,
-        authorization: headers.authorization,
-        everything: JSON.stringify([url, headers, body]),
-        body,
-      });
+      const everything = JSON.stringify([url, headers, body]);
+      heard += everything;
+      if (url === '/api/proof') return void res.end(prove(JSON.parse(body).challenge, res));
+      received.push({ url, authorization: headers.authorization, everything, body });
       if (answering) res.writeHead(204).end();
     });
   });
@@ -66,7 +68,9 @@ const configure = (config: object | string) =>
   );
 beforeEach(() => {
   received = [];
+  heard = '';
   answering = true;
+  prove = (challenge) => JSON.stringify({ proof: proofFor('the-token', port, challenge) });
   configure({ port, fileNames: false, chat: false });
 });
 
@@ -139,6 +143,38 @@ describe('the installed hook', () => {
   });
 });
 
+describe('somebody else on the port', () => {
+  it.each<[string, typeof prove]>([
+    ['who does not know our question', (_, res) => (res.writeHead(404), 'Not found')],
+    ['who says yes to everything', () => '{"proof":true}'],
+    ['who knows another token', (challenge) => JSON.stringify({ proof: proofFor('their-token', port, challenge) })],
+    ['who asked the real office on another port', (challenge) => JSON.stringify({ proof: proofFor('the-token', port + 1, challenge) })],
+    ['who repeats an earlier answer', () => JSON.stringify({ proof: proofFor('the-token', port, 'c'.repeat(43)) })],
+    ['who takes over right after the real answer', (challenge, res) => {
+      res.setHeader('connection', 'close');
+      return JSON.stringify({ proof: proofFor('the-token', port, challenge) });
+    }],
+    ['who never stops talking', () => 'x'.repeat(1_000_000)],
+  ])('%s hears neither the token nor the event', async (_, answer) => {
+    prove = answer;
+    const { ms, ...rest } = await run(JSON.stringify(input));
+    expect(rest).toEqual(silent);
+    expect(ms).toBeLessThan(2_500);
+    expect(heard).toContain('/api/proof');
+    expect(heard).not.toMatch(/the-token|authorization|PreToolUse|550e8400|alanı/);
+    expect(received).toEqual([]);
+  });
+
+  it('is not asked anything when our token is empty, because everybody could answer', async () => {
+    const token = join(hook, '..', 'token');
+    writeFileSync(token, '\n');
+    prove = (challenge) => JSON.stringify({ proof: proofFor('', port, challenge) });
+    expect(await run(JSON.stringify(input))).toMatchObject(silent);
+    writeFileSync(token, 'the-token\n');
+    expect(heard).toBe('');
+  });
+});
+
 describe('whatever goes wrong, it is quiet, quick and successful', () => {
   it.each<[string, string | Buffer]>([
     ['nothing at all', ''],
@@ -175,6 +211,18 @@ describe('whatever goes wrong, it is quiet, quick and successful', () => {
     const { ms, ...rest } = await run(JSON.stringify(input));
     expect(rest).toEqual(silent);
     expect(ms).toBeLessThan(2_500);
+    expect(received).toHaveLength(1);
+  });
+
+  it('a program on the port that takes connections and says nothing', async () => {
+    const mute = createServer(() => {});
+    await new Promise<void>((resolve) => mute.listen(0, '127.0.0.1', resolve));
+    configure({ port: (mute.address() as AddressInfo).port });
+    const { ms, ...rest } = await run(JSON.stringify(input));
+    mute.closeAllConnections();
+    mute.close();
+    expect(rest).toEqual(silent);
+    expect(ms).toBeLessThan(1_500);
   });
 
   it('input that never ends', async () => {

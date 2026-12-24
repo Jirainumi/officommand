@@ -1,7 +1,13 @@
 import type { ChatRequest, FailureCode, LiveMessage } from '../core/protocol';
 
-/** `lost` stays until the connection is back; the source keeps trying on its own. */
-export type Link = 'connecting' | 'open' | 'lost';
+/**
+ * `lost` stays until the connection is back; the source keeps trying on its own. `locked` means that the service is
+ * there but this browser has no key for it; it stays until a key arrives or ours is accepted.
+ */
+export type Link = 'connecting' | 'open' | 'lost' | 'locked';
+
+/** Whether a page of its own stands in place of the office. */
+export const isAway = (link: Link) => link === 'lost' || link === 'locked';
 
 export interface Sink {
   link(link: Link): void;
