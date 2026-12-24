@@ -1,0 +1,179 @@
+.button,
+.primary,
+.quiet,
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: none;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+.button {
+  border-color: var(--line);
+  background: var(--raised);
+}
+
+.button:hover:not(:disabled),
+.button[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+
+.button[aria-pressed='true'],
+.icon[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.primary {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ink) 84%, var(--ground));
+}
+
+.quiet:hover,
+.icon:hover {
+  background: var(--raised);
+}
+
+.icon {
+  width: 2.25rem;
+  flex: none;
+  padding: 0;
+}
+
+.primary:disabled,
+.button:disabled,
+.icon[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A row of radio buttons drawn as one control. */
+.segmented {
+  display: flex;
+  padding: 0.1875rem;
+  border-radius: 0.5625rem;
+  background: color-mix(in oklab, var(--line) 60%, var(--ground));
+}
+
+.segmented label {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 1.875rem;
+  padding: 0 0.75rem;
+  border-radius: 0.4375rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.segmented label:has(:checked) {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.segmented label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* A native drop-down, so that phones and screen readers get what they know. */
+.picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.picker svg {
+  position: absolute;
+  pointer-events: none;
+}
+
+.picker svg:first-of-type {
+  left: 0.6rem;
+}
+
+.picker svg:last-of-type {
+  right: 0.5rem;
+}
+
+.picker select {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 1.75rem 0 2.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  appearance: none;
+  background: var(--raised);
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+
+.picker select:hover {
+  border-color: var(--ink);
+}
+
+.picker option,
+.picker optgroup {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .button,
+  .primary,
+  .quiet,
+  .picker select {
+    min-height: 2.75rem;
+  }
+
+  .icon {
+    width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* With less than 16 px an iPhone zooms in. */
+  .picker select {
+    font-size: 1rem;
+  }
+
+  .segmented label {
+    min-height: 2.375rem;
+  }
+
+  .segmented input {
+    inset: -0.1875rem 0;
+  }
+}

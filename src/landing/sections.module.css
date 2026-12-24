@@ -1,0 +1,534 @@
+.states,
+.how,
+.data,
+.install,
+.questions,
+.roadmap {
+  padding: 7rem var(--edge);
+}
+
+.states h2,
+.how h2,
+.data h2,
+.install h2,
+.questions h2,
+.roadmap h2 {
+  font-size: clamp(1.9rem, 4.4vw, 4rem);
+}
+
+/* The seven states: a table that reads like the board in a station. */
+.states {
+  padding-top: 9rem;
+}
+
+.states > p {
+  max-width: 44rem;
+  margin-top: 1.25rem;
+}
+
+.states table {
+  width: 100%;
+  margin-top: 3rem;
+  border-collapse: collapse;
+}
+
+.states thead th {
+  padding-bottom: 0.75rem;
+  color: var(--soft);
+  font-weight: 400;
+  text-align: left;
+}
+
+.states tbody th,
+.states tbody td {
+  padding: 1.05rem 1.5rem 1.05rem 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.states tbody th {
+  width: 34%;
+  padding-left: 0;
+  font: 620 clamp(1.4rem, 2.5vw, 2.25rem) / 1.15 var(--display);
+  font-stretch: 116%;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.states th svg {
+  width: 0.78em;
+  height: 0.78em;
+  margin-right: 0.55em;
+  vertical-align: -0.04em;
+}
+
+.states tbody td:last-child {
+  width: 26%;
+  padding-right: 0;
+  font-weight: 600;
+}
+
+.states tbody td[data-nobody='true'] {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.states tr[data-status='waiting'] > * {
+  border-top: 0;
+  background: var(--note);
+  color: var(--note-ink);
+}
+
+.states tr[data-status='waiting'] > th {
+  padding-left: 1rem;
+  border-radius: 0.25rem 0 0 0.25rem;
+}
+
+/* Cells of uneven width leave a hairline between them. */
+.states tr[data-status='waiting'] > td {
+  box-shadow: -1px 0 var(--note);
+}
+
+.states tr[data-status='waiting'] > td:last-child {
+  padding-right: 1rem;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.states tr[data-status='waiting'] + tr > * {
+  border-top: 0;
+}
+
+/* The floor plan: thick walls, and a door from every room to the next. None leads outside. */
+.how figure {
+  margin-top: 3rem;
+}
+
+/* The plate at the entrance. */
+.how figcaption {
+  width: fit-content;
+  padding: 0.5rem 1.1rem 0.35rem;
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.how ol {
+  --thick: 0.4rem;
+  --door: 4.5rem;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr 1fr;
+  border: var(--thick) solid var(--ink);
+}
+
+/* The way through all the doors. */
+.how ol::after {
+  position: absolute;
+  right: 1.75rem;
+  bottom: calc(1.75rem + var(--door) / 2);
+  left: 1.75rem;
+  z-index: 1;
+  border-top: 3px dotted var(--ink);
+  content: '';
+}
+
+.how li {
+  position: relative;
+  padding: 1.75rem 1.75rem calc(var(--door) + 3.5rem);
+}
+
+.how li + li {
+  border-left: var(--thick) solid var(--ink);
+}
+
+/* The opening, a little wider than the wall is thick, and the leaf of the door with the arc it swings along. */
+.how li + li::before {
+  position: absolute;
+  bottom: 1.75rem;
+  left: calc(var(--thick) * -1 - 1px);
+  width: calc(var(--thick) + 2px);
+  height: var(--door);
+  background: var(--ground);
+  content: '';
+}
+
+.how li + li::after {
+  position: absolute;
+  bottom: 1.75rem;
+  left: 0;
+  width: var(--door);
+  height: var(--door);
+  border: solid var(--soft);
+  border-width: 1.5px 1.5px 2.5px 0;
+  border-radius: 0 100% 0 0;
+  content: '';
+}
+
+.how h3 {
+  margin-bottom: 0.6rem;
+  font-size: clamp(1.25rem, 1.7vw, 1.625rem);
+}
+
+/* What stays and what passes, with the hook as the wall between them. */
+.data {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1.25rem 0;
+  background: var(--wall);
+  color: var(--wall-ink);
+}
+
+.data h2 {
+  grid-column: 1 / -1;
+}
+
+.data h2 + p {
+  grid-column: 1 / -1;
+  max-width: 44rem;
+}
+
+.data h3 {
+  margin-bottom: 1.25rem;
+  color: var(--wall-soft);
+  font-size: 1.1875rem;
+}
+
+.kept,
+.sent {
+  margin-top: 2.5rem;
+}
+
+.kept {
+  padding-right: 3.5rem;
+}
+
+.kept li {
+  padding: 0.4rem 0;
+  text-wrap: balance;
+  font: 620 clamp(1.5rem, 2.6vw, 2.375rem) / 1.15 var(--display);
+  font-stretch: 116%;
+  letter-spacing: -0.02em;
+}
+
+.sent {
+  padding-left: 3.5rem;
+  border-left: 0.4rem solid var(--wall-ink);
+}
+
+.sent li {
+  padding: 0.42rem 0;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-column: 1 / -1;
+  gap: 3rem;
+  margin-top: 3.5rem;
+}
+
+/* Three commands, one after the other. */
+.install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem 4rem;
+}
+
+.install h2 {
+  grid-column: 1 / -1;
+}
+
+.install > p {
+  max-width: 34rem;
+}
+
+.install ol {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 1.25rem;
+  margin-top: 2rem;
+  counter-reset: step;
+}
+
+.install li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 24rem) minmax(0, 1fr);
+  gap: 0 2rem;
+  align-items: center;
+  counter-increment: step;
+}
+
+.install li::before {
+  font: 620 2.5rem/1 var(--display);
+  font-stretch: 116%;
+  content: counter(step);
+}
+
+.install ol > li > span {
+  min-height: 3.75rem;
+}
+
+.install ol code {
+  font-size: 1.1875rem;
+}
+
+.restart {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  gap: 1rem 4rem;
+  margin-top: 4rem;
+  padding: 2.25rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+}
+
+.restart h3 {
+  grid-column: 1 / -1;
+  font-size: clamp(1.4rem, 2vw, 1.875rem);
+}
+
+.restart > div > p {
+  margin-top: 0.75rem;
+}
+
+.restart > div > span {
+  background: var(--ground);
+}
+
+.questions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 2rem 4rem;
+  align-items: start;
+  padding-top: 2rem;
+}
+
+.questions details {
+  border-top: 1px solid var(--line);
+}
+
+.questions details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.questions summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+
+.questions summary::after {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: 0 0.35rem 0.35rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.questions [open] summary::after {
+  margin-bottom: -0.35rem;
+  transform: rotate(-135deg);
+}
+
+.questions summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.questions details p {
+  max-width: 44rem;
+  padding-bottom: 1.5rem;
+}
+
+.roadmap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 1rem 4rem;
+  background: var(--raised);
+}
+
+.roadmap h2,
+.roadmap h2 + p {
+  grid-column: 1 / -1;
+}
+
+.roadmap h3 {
+  margin: 2.5rem 0 1rem;
+  font-size: 1.1875rem;
+}
+
+.roadmap li {
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.roadmap div:nth-of-type(1) li {
+  font: 620 clamp(1.3rem, 2.1vw, 1.875rem) / 1.2 var(--display);
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
+}
+
+.roadmap div:nth-of-type(2) li {
+  color: var(--soft);
+}
+
+@media (max-width: 860px) {
+  .states,
+  .how,
+  .data,
+  .install,
+  .questions,
+  .roadmap {
+    padding-top: 4rem;
+    padding-bottom: 4rem;
+  }
+
+  .data,
+  .install,
+  .questions,
+  .roadmap,
+  .rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .states thead {
+    display: none;
+  }
+
+  .states table,
+  .states tbody,
+  .states tr,
+  .states tbody th,
+  .states tbody td,
+  .states tbody td:last-child {
+    display: block;
+    width: auto;
+  }
+
+  .states tr {
+    padding: 1rem 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .states tbody th,
+  .states tbody td {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+
+  .states tr[data-status='waiting'] {
+    padding: 1rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: var(--note);
+  }
+
+  .states tr[data-status='waiting'] + tr {
+    border-top: 0;
+  }
+
+  .states tr[data-status='waiting'] > th {
+    padding-left: 0;
+  }
+
+  .how ol {
+    --door: 3.5rem;
+
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .how ol::after {
+    top: 1.25rem;
+    right: calc(1.25rem + var(--door) / 2);
+    bottom: 1.25rem;
+    left: auto;
+    border-top: 0;
+    border-left: 3px dotted var(--ink);
+  }
+
+  .how li {
+    padding: 1.25rem 5.5rem 1.5rem 1.25rem;
+  }
+
+  .how li + li {
+    border-top: var(--thick) solid var(--ink);
+    border-left: 0;
+  }
+
+  .how li + li::before {
+    top: calc(var(--thick) * -1 - 1px);
+    right: 1.25rem;
+    bottom: auto;
+    left: auto;
+    width: var(--door);
+    height: calc(var(--thick) + 2px);
+  }
+
+  .how li + li::after {
+    top: 0;
+    right: 1.25rem;
+    bottom: auto;
+    left: auto;
+    border-radius: 0 0 100% 0;
+  }
+
+  .kept {
+    padding-right: 0;
+  }
+
+  .sent {
+    margin-top: 1.5rem;
+    padding-top: 1.75rem;
+    padding-left: 0;
+    border-top: 0.4rem solid var(--wall-ink);
+    border-left: 0;
+  }
+
+  .rules {
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+
+  .install li {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    gap: 0.5rem 0.75rem;
+  }
+
+  .install li > p {
+    grid-column: 2;
+  }
+
+  .restart {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 2rem;
+    padding: 1.25rem;
+  }
+
+  .install button {
+    min-height: 2.75rem;
+  }
+
+  .restart code {
+    font-size: min(0.875rem, 3.5vw);
+    white-space: nowrap;
+  }
+}
+
+/* No space for the longest command on one line. */
+@media (max-width: 374px) {
+  .restart code {
+    padding-block: 0.4rem;
+    font-size: 0.8125rem;
+    white-space: normal;
+  }
+}

@@ -1,0 +1,167 @@
+.notes {
+  position: absolute;
+  z-index: 1;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: start;
+  width: min(23.6rem, calc(100% - 1.5rem));
+}
+
+.stack {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* The controls inside take their colours from the note. */
+.note,
+.more,
+.aside {
+  --ground: var(--note);
+  --raised: rgb(0 0 0 / 0.08);
+  --ink: var(--note-ink);
+  --soft: var(--note-soft);
+
+  border-radius: 0.1875rem;
+  background: var(--note);
+  color: var(--ink);
+  box-shadow: 0 0.5rem 1.25rem rgb(0 0 0 / 0.3);
+}
+
+.notes .aside:hover {
+  background: color-mix(in oklab, var(--note) 88%, var(--note-ink));
+}
+
+.note {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+  padding: 0.75rem 0.9rem;
+  animation: stick 220ms ease-out;
+}
+
+.note h2 {
+  font-size: 1.125rem;
+}
+
+.note p {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.time {
+  grid-area: 1 / 2;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.note div {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  padding: 0.4rem 0.9rem;
+}
+
+.more button {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* One line on a phone. The whole note opens the details there, except for its button. */
+@media (max-width: 640px), (max-height: 500px) {
+  .notes {
+    top: 0.5rem;
+    left: 0.5rem;
+    width: min(23.6rem, calc(100% - 1rem));
+  }
+
+  .stack {
+    gap: 0.35rem;
+  }
+
+  .note {
+    position: relative;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  }
+
+  .note h2 {
+    font-size: 0.9375rem;
+    text-wrap: wrap;
+  }
+
+  .note p,
+  .time {
+    display: none;
+  }
+
+  .note div {
+    display: contents;
+  }
+
+  .note div > :not(.show) {
+    z-index: 1;
+    padding: 0 0.6rem;
+    font-size: 0.875rem;
+  }
+
+  .show {
+    position: absolute;
+    inset: 0;
+    font-size: 0;
+  }
+
+  .show:hover {
+    background: none;
+  }
+}
+
+/* The arrow alone, as in the list: the sentence needs the room. */
+@media (max-width: 380px), (max-width: 700px) and (max-height: 500px) {
+  .note div > :not(.show) {
+    width: 2.75rem;
+    padding: 0;
+    font-size: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  /* Two rows of names at most, the others scroll: the way on foot stays free below. */
+  .more {
+    align-items: center;
+    max-height: 5.5rem;
+    padding-block: 0;
+    overflow-y: auto;
+  }
+
+  .more button {
+    min-height: 2.75rem;
+  }
+}
+
+@keyframes stick {
+  from {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}

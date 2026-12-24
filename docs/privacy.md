@@ -1,0 +1,135 @@
+# Privacy
+
+Once its npm packages are installed, Officommand makes no requests to the internet. There is one exception, which is
+off by default: [talking to an agent](#talking-to-an-agent).
+
+## What the hook passes on
+
+Claude Code hands each event to the hook, including prompts, commands and outputs. The hook builds a new, small event
+from the fields below and drops the rest inside its own process.
+
+| Field | Example |
+| --- | --- |
+| Name and time of the event | `PreToolUse` |
+| Id of the session and of the subagent | `550e8400-…` |
+| Name of the project folder, without its path | `web-shop` |
+| Name of the conversation, if it has one | `Rework the basket` |
+| Name of the tool | `Edit` |
+| Kind of command, one of a few fixed words | `test` |
+| Kind of work that goes on in the background when the agent has answered, one of a few fixed words | `build` |
+| Type and short description of a subagent | `Explore`, `Find the price rules` |
+| Whether a subagent has delivered its result. Only yes, or nothing at all | `true` |
+| Kind of error, one of the documented words | `rate_limit` |
+| Whether the agent has left something for you to answer. Only yes, or nothing at all | `true` |
+| Name of the file, without its path. **Only if you set `fileNames` to `true`** | `basket.ts` |
+
+Three of these are free text: the name of the conversation, the description of a subagent and the name of the project
+folder. They are shown as they are. If you start Claude Code in your home folder, the project is called like that
+folder, which is often your user name.
+
+### How the hook knows that you are asked something
+
+An agent often asks by ending its turn. To show "waiting for you" then, the hook looks at three things inside its own
+process and passes on nothing but "yes":
+
+- The end of the agent's closing message: whether there is a question mark in the right place.
+- In the Claude desktop app, whether the agent has filled in the question for the next step.
+- In the Claude desktop app, whether the agent has put up a card that suggests a new session.
+
+The question, the message and the card are not passed on, stored or shown.
+
+### How the hook knows that work goes on in the background
+
+When an agent has answered, Claude Code gives the hook a list of what is still running, with commands and descriptions.
+The hook picks the one entry that says most, reduces it to one fixed word such as `test`, and passes on only that word.
+If nothing is running, or only things like a development server, it passes on nothing.
+
+## What stays inside the hook
+
+Prompts, commands, lists of running tasks, tool inputs, outputs, file contents, paths, messages, notification texts and
+raw error texts. Fields that a future version of Claude Code may add stay there too, because the hook copies only what
+is on the list.
+
+## The service
+
+- Listens on `127.0.0.1`, so other computers cannot reach it.
+- Accepts events and the command to stop only with a random token that is stored in the data folder.
+- Refuses pages of other sites and unknown `Host` headers.
+- Limits size, rate and number of connections.
+- Works in memory and keeps one small copy of the office on disk, described below.
+
+Any program that runs under your user account can read the token, just as it can read your other files.
+
+### How the service notices that you have answered
+
+Claude Code reports that it asks you something, but not that you have answered. While somebody in the office waits for
+you during a turn, the service therefore runs `claude agents --json` now and then, a documented command that lists the
+running sessions.
+
+- The list also contains names and folders. The service uses only the id of each session and whether it is busy, waiting
+  or idle. The rest is dropped at once. Nothing of the list is stored, logged or sent anywhere, not even to the browser.
+- The command reads what is on your computer. It uses no tokens, and no session gets a message.
+- It is started in a way that keeps it from connecting to the internet: updates and other traffic are turned off, and it
+  gets a proxy address that leads nowhere. Only a proxy in your own Claude Code settings could take precedence.
+- It never runs while nobody waits, and not at all without the Claude Code command line.
+
+## What is stored
+
+In `~/.officommand`: your settings, the token, the copy of the hook, a list of the Claude Code settings files with our
+hooks in them, and backups of those files. The backups are complete copies, so they contain whatever you keep in your
+Claude Code settings. In the browser: theme, language and other choices from the settings menu.
+
+### Starting with the computer
+
+Only if you switch it on with `npm run autostart -- on`:
+
+- An entry `Officommand` among the startup programs of your Windows account. It contains the places of Node.js
+  and of the data folder.
+- In `~/.officommand`: `autostart.mjs`, which starts the office, and `autostart.json` with the places of the program and
+  of the data folder, and the value of `OFFICOMMAND_PORT` if you use it.
+- `~/.officommand/autostart.log`: when the office started and stopped, its address, and problems with their technical
+  details, which can include places of files of this program. Nothing about agents, sessions or projects. It starts over
+  at 64 KB.
+
+`npm run autostart -- off` deletes all of this except the log. `npm run remove` does the same, and deletes the log
+together with the data folder, if you agree.
+
+### The copy of the office
+
+`~/.officommand/office.json` lets the office continue after a restart. It is a readable text file on your computer, is
+sent nowhere, and contains only what the office can show:
+
+- Ids of sessions and subagents, name of the project folder, name of the conversation
+- Name and look of each character
+- State of each agent with its times, what it is doing in one of a few fixed words, kind of work in the background, kind
+  of error, and whether it has asked you something
+- Type and short description of subagents, also of those that are about to start
+- Up to 120 last activities of a session, in the same fixed words, with their times
+- Names of files, without their paths. **Only if you set `fileNames` to `true`**
+
+Names of tools are not in it, and neither are the sessions of `npm run simulate`. A session is dropped from the file
+when it is dropped from the office: ten minutes after it was closed, or after an hour without news. If somebody in it is
+waiting for you, it stays for four hours. After you turn `fileNames` off, the next start of the service removes the file
+names that are still stored.
+
+To delete it, run `npm run stop` and delete the file. The office then starts empty, and the service writes a new one.
+`npm run remove` deletes it together with the data folder, if you agree.
+
+## Talking to an agent
+
+Off unless you set `chat` to `true` in the settings. Then you can ask an agent what it is doing.
+
+- The answer comes from a temporary copy of the session, made with documented options of Claude Code
+  (`--resume`, `--fork-session`, `--no-session-persistence`). The original session gets no message.
+- The copy has no built-in tools and no MCP servers, and hooks are turned off for it. It cannot change files or run
+  commands. Hooks that an administrator enforces are the exception; those cannot be turned off.
+- **Your question and the conversation so far go to Anthropic through Claude Code, and each answer uses tokens of your
+  account.**
+- It works only from a page opened directly on this computer, not through a proxy or tunnel that identifies itself.
+  One question at a time, ten in five minutes, 500 characters each, and at most 90 seconds per answer.
+
+## Opening a conversation
+
+The link to a conversation is a `claude://` address that your browser hands to the Claude app. Inside the browser pane
+of the Claude app the local service opens it instead. It does so only for the id of a session that is in the office at
+that moment.

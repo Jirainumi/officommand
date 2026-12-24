@@ -1,0 +1,104 @@
+# Troubleshooting
+
+## The office stays empty
+
+1. `npm run hooks -- status` has to say "installed" for all projects or for the project you work in.
+2. Agents appear with their next event. Send a prompt in Claude Code.
+3. If the session was open before the hooks were installed, restart it.
+4. `npm run simulate` sends made-up events. If those show up, the service is fine and the hooks are the place to look.
+5. In Claude Code, `/hooks` lists the active hooks. `"disableAllHooks": true` in any settings file turns off all of
+   them.
+6. If you use `OFFICOMMAND_PORT` or `OFFICOMMAND_DATA_DIR`, Claude Code needs the same values as the service.
+
+## The office forgets agents after a restart
+
+- The service says at the start or while running if it cannot write `~/.officommand/office.json`. Check that the folder
+  exists and is writable.
+- A file that is damaged or comes from another version is ignored, and the office starts empty.
+- Closed sessions, sessions without news for an hour and the sessions of `npm run simulate` do not come back. A session
+  in which somebody is waiting for you is kept for four hours.
+
+If the office shows something wrong after a restart, run `npm run stop`, delete `~/.officommand/office.json` and start
+again.
+
+## "Port 47615 is used by another program"
+
+Choose another `port` in `~/.officommand/config.json` and start again. The hook reads the same file, so nothing else has
+to change.
+
+## The page is blank after an update
+
+The service lists the built pages once, when it starts. If you ran `npm run setup` or `npm run build` while it was
+running, run `npm run stop`, start it again with `npm start` and reload the page. If it normally runs in the background,
+use `npm run autostart -- on` instead of `npm start`.
+
+## The office does not start with the computer
+
+1. `npm run autostart -- status` says whether it is on, whether you switched it off in Windows, and whether the project
+   folder or Node.js has moved. `npm run autostart -- on` repairs the last two.
+2. Windows starts such programs a little after you sign in. Give it a minute.
+3. `~/.officommand/autostart.log` holds what the last starts had to say, for example that the built program is missing
+   or that another program uses the port.
+
+"Windows does not see the new entry" means that the terminal keeps changes to itself. That happens in terminals inside
+some other apps, such as the Claude desktop app. Open PowerShell from the Start menu and run the command there.
+
+## `npm run stop` does not stop it
+
+- "Does not know this command": the office was started before an update. Press Ctrl+C in its window.
+- "Started with another data folder": set `OFFICOMMAND_DATA_DIR` to the folder it was started with and run the command
+  again.
+
+## The settings file "was left untouched"
+
+Claude Code's settings file is not valid JSON, or its hooks have an unexpected form. The message names the file and the
+reason. Repair it and run the command again. Comments are not allowed in it.
+
+## An agent keeps "waiting for you" although I answered
+
+Claude Code does not report the approval itself. The office looks for it every few seconds, or about every 15 seconds
+when the agent has been waiting for some minutes. That needs the Claude Code
+[command line](https://code.claude.com/docs/en/setup), also if you use the desktop app. To check it, run
+`claude agents --json` in a terminal: it has to print a list. After a failed attempt the office waits five minutes before
+the next one.
+
+Without the command line, or if you answered within the first two or three seconds, the state changes when the approved
+tool has finished or the turn goes on.
+
+If the agent has ended its turn with a question or a card that suggests a new session, it waits until you write in that
+conversation or close it. Pressing a button on the card is not reported.
+
+## An agent asked me something but shows "done"
+
+There has to be a question mark in the last paragraph of its closing message, in the list at its end or right before
+that list. Questions further up do not count. After an update restart the office, because that renews the hook: `npm run
+stop`, then `npm start`.
+
+## An agent is "unknown"
+
+It was working and then nothing was heard for a long time. Either a tool runs for very long, or Claude Code was closed
+without saying goodbye. Agents are also unknown when Officommand itself was off for two minutes or more while they
+were working or waiting for you. The next event corrects it; otherwise the agent leaves after a while.
+
+## The conversation has no name
+
+The name arrives with your next message in that conversation, so write something there first. Sessions in a terminal
+have a name only if you gave them one, for example with `/rename`.
+
+## The link does not open the conversation
+
+It needs the Claude desktop app. The address it uses is not officially documented and may change.
+
+## Talking to agents does not work
+
+- "Turned off": set `chat` to `true` in `~/.officommand/config.json` and restart the service.
+- "Claude Code was not found": the Claude desktop app alone is not enough. Install the
+  [command line](https://code.claude.com/docs/en/setup). The service looks for `claude` in the `PATH` of the terminal it
+  was started from and in `~/.local/bin`, where the official installer puts it. If yours is somewhere else, start the
+  service from a new terminal in which `claude` works.
+- Other failures: run `claude` in a terminal. It has to be signed in once, even if you are signed in to the desktop app.
+  If `claude --resume` does not work there either, update Claude Code.
+
+## Restore my Claude Code settings by hand
+
+Every changed file has a dated copy in `~/.officommand/backups`.

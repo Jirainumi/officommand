@@ -1,0 +1,264 @@
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { createInterface } from 'node:readline/promises';
+import { parseArgs } from 'node:util';
+import { DEFAULT_PORT } from '../core/runtime';
+import { VERSION } from '../core/version';
+import {
+  dataFolder,
+  deleteData,
+  loadConfig,
+  prepareData,
+  Problem,
+  readInstalls,
+  readToken,
+} from './data';
+import { autostartOff, autostartOn, autostartStatus, startsThis } from './autostart';
+import { hookState, installHooks, settingsPath, uninstallHooks, type HookState, type Scope } from './hooks';
+import { simulate } from './simulate';
+import { stopRunning, whoIsThere } from './running';
+import { start } from './start';
+import type { Change } from './settings-file';
+
+const HELP = `Officommand ${VERSION}
+
+  npm run setup                         prepare everything and choose where the hooks go
+  npm start                             start the service and open the office
+  npm run stop                          stop the service, also one without a window
+  npm run autostart -- on               start it in the background when you sign in to Windows
+  npm run autostart -- off              do not do that any more
+  npm run autostart -- status           show whether that is on and works
+  npm run hooks -- status               show where the hooks are installed
+  npm run hooks -- install              install them for all projects
+  npm run hooks -- uninstall            remove them everywhere
+  npm run simulate                      send made-up events to the running service
+  npm run remove                        remove the hooks and, if you agree, the data folder
+
+Options
+  --project <folder>    setup, hooks: only this project
+  --dry-run             hooks install, hooks uninstall, remove: show what would change, change nothing
+  --hooks <where>       setup: all, project or none, instead of asking
+  --no-open             start: do not open the browser
+  --speed <number>      simulate: 1 takes half a minute
+  --delete-data         remove: delete the data folder without asking
+  --keep-data           remove: keep it without asking`;
+
+const say = (line = '') => void process.stdout.write(`${line}\n`);
+const data = dataFolder();
+
+async function main(): Promise<void> {
+  const { values, positionals } = readArguments();
+  const [command = 'help', action, ...rest] = positionals;
+  if (values.help || command === 'help') return say(HELP);
+  if (rest.length > 0 || (action && command !== 'hooks' && command !== 'autostart')) {
+    throw new Problem(`I do not understand "${positionals.join(' ')}".\n\n${HELP}`);
+  }
+  const dryRun = values['dry-run'];
+  const scope: Scope = values.project
+    ? { kind: 'project', folder: projectFolder(values.project) }
+    : { kind: 'all' };
+
+  switch (command) {
+    case 'setup':
+      return setup(values.hooks, scope);
+    case 'start': {
+      prepareData(data, builtHook());
+      let stopping = false;
+      const stop = () => {
+        if (stopping) process.exit(1);
+        stopping = true;
+        say('Stopping.');
+        void service?.close().then(() => process.exit(0));
+      };
+      const service = await start(data, join(dist, 'web'), {
+        openBrowser: !values['no-open'],
+        say,
+        onStop: () => stopping || stop(),
+      });
+      if (service) for (const signal of STOP_SIGNALS) process.on(signal, stop);
+      return;
+    }
+    case 'stop':
+      return say(await stopRunning(data, portInUse()));
+    case 'autostart':
+      if (action === 'on') {
+        prepareData(data, builtHook());
+        return autostartOn(autostartOptions());
+      }
+      if (action === 'off') return autostartOff(autostartOptions());
+      if (action === 'status' || !action) return autostartStatus(autostartOptions());
+      break;
+    case 'hooks':
+      if (action === 'install') return install(scope, dryRun);
+      if (action === 'uninstall') return uninstall(values.project ? [settingsPath(scope)] : allPaths(), dryRun);
+      if (action === 'status' || !action) return status(values.project ? [settingsPath(scope)] : allPaths());
+      break;
+    case 'simulate': {
+      const speed = Number(values.speed);
+      if (!(speed > 0)) throw new Problem('--speed has to be a number above 0.');
+      if (!existsSync(data.token)) throw new Problem('Nothing is set up yet. Run: npm run setup');
+      say('Two made-up sessions are visiting the office.');
+      const sent = await simulate(loadConfig(data).port, readToken(data), speed);
+      return say(`Done, ${sent} events were sent.`);
+    }
+    case 'remove':
+      return remove(dryRun, values['delete-data'], values['keep-data']);
+  }
+  throw new Problem(`I do not understand "${positionals.join(' ')}".\n\n${HELP}`);
+}
+
+function readArguments() {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        project: { type: 'string' },
+        hooks: { type: 'string' },
+        speed: { type: 'string', default: '1' },
+        'dry-run': { type: 'boolean', default: false },
+        'no-open': { type: 'boolean', default: false },
+        'delete-data': { type: 'boolean', default: false },
+        'keep-data': { type: 'boolean', default: false },
+      },
+    });
+  } catch (error) {
+    throw new Problem(`${(error as Error).message}\n\n${HELP}`);
+  }
+}
+
+const dist = join(import.meta.dirname, '..');
+const builtHook = () => join(dist, 'hook', 'hook.mjs');
+const autostartOptions = () => ({ data, dist, port: portInUse(), say });
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const;
+
+function projectFolder(path: string): string {
+  // npm changes into its own folder first and leaves the original one here.
+  const folder = resolve(process.env.INIT_CWD ?? process.cwd(), path);
+  if (!existsSync(folder)) throw new Problem(`There is no folder ${folder}.`);
+  return folder;
+}
+
+/** `null` when nobody is there to answer. */
+async function question(text: string): Promise<string | null> {
+  if (!process.stdin.isTTY) return null;
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await prompt.question(text)).trim();
+  } finally {
+    prompt.close();
+  }
+}
+
+async function setup(choice: string | undefined, scope: Scope): Promise<void> {
+  const { port } = prepareData(data, builtHook());
+  say(`Settings and token are in ${data.dir}. The service will use port ${port}.\n`);
+
+  let where = choice ?? (scope.kind === 'project' ? 'project' : undefined);
+  if (!where) {
+    say('Hooks tell Officommand what Claude Code is doing. Where should they be installed?');
+    say(`  1  for all projects    ${settingsPath({ kind: 'all' })}`);
+    say('  2  for one project     .claude/settings.local.json in its folder');
+    say('  3  not now');
+    const answer = await question('Your choice [1/2/3]: ');
+    if (answer === null) say('Nobody is here to answer, so no hooks were installed.');
+    where = { '1': 'all', '2': 'project' }[answer ?? ''] ?? 'none';
+  }
+  if (where === 'project' && scope.kind === 'all') {
+    const folder = await question('Folder of the project: ');
+    if (!folder) throw new Problem('Name the project with --project <folder>.');
+    scope = { kind: 'project', folder: projectFolder(folder) };
+  }
+  if (!['all', 'project', 'none'].includes(where)) throw new Problem('--hooks has to be all, project or none.');
+  if (where === 'none') say('You can install the hooks later with: npm run hooks -- install');
+  else install(where === 'all' ? { kind: 'all' } : scope, false);
+  say('\nReady. Start the office with: npm start');
+  if (process.platform === 'win32') say('To have it start with the computer: npm run autostart -- on');
+}
+
+function report({ path, changed, created, backup }: Change, dryRun: boolean, verb: string): void {
+  if (!changed) return say(`Nothing to do: ${path}`);
+  say(`${dryRun ? 'Would change' : verb}: ${path}${created ? ' (new file)' : ''}`);
+  if (backup) say(`Backup: ${backup}`);
+}
+
+function install(scope: Scope, dryRun: boolean): void {
+  if (!dryRun) prepareData(data, builtHook());
+  report(installHooks(data, settingsPath(scope), dryRun), dryRun, 'Hooks installed');
+  if (!dryRun) say('Claude Code usually notices this by itself. If an open session does not show up, restart it.');
+}
+
+/** The settings of all projects, and every project we have ever been installed for. */
+const allPaths = () => [
+  ...new Set([settingsPath({ kind: 'all' }), ...readInstalls(data).map(({ path }) => path)]),
+];
+
+const uninstall = (paths: string[], dryRun: boolean) =>
+  doAll(paths.map((path) => () => report(uninstallHooks(data, path, dryRun), dryRun, 'Hooks removed')));
+
+/** One problem does not keep the other steps from being done. */
+function doAll(steps: (() => void)[]): void {
+  const problems: string[] = [];
+  for (const step of steps) {
+    try {
+      step();
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      problems.push(error.message);
+    }
+  }
+  if (problems.length > 0) throw new Problem(problems.join('\n'));
+}
+
+function status(paths: string[]): void {
+  const words: Record<HookState, string> = {
+    installed: 'installed',
+    outdated: 'installed, but not up to date. Run: npm run hooks -- install',
+    absent: 'not installed',
+    broken: 'cannot be read as settings; it will not be touched',
+  };
+  for (const path of paths) say(`${words[hookState(data, path)]}: ${path}`);
+}
+
+/** Settings that cannot be read must not stand in the way of removing them. */
+function portInUse(): number {
+  try {
+    return loadConfig(data).port;
+  } catch {
+    return DEFAULT_PORT;
+  }
+}
+
+function removeAutostart(dryRun: boolean): void {
+  if (!startsThis(autostartOptions())) return;
+  if (dryRun) say('Would switch autostart off.');
+  else autostartOff(autostartOptions());
+}
+
+async function remove(dryRun: boolean, deleteIt: boolean, keepIt: boolean): Promise<void> {
+  doAll([() => removeAutostart(dryRun), () => uninstall(allPaths(), dryRun)]);
+  if (!existsSync(data.dir)) return;
+  if (dryRun) return say(`Would ask before deleting ${data.dir}`);
+  const agreed =
+    !keepIt &&
+    (deleteIt ||
+      /^y(es)?$/i.test(
+        (await question(`Also delete ${data.dir} with your settings, the token, the backups and the saved office? [y/N] `)) ?? '',
+      ));
+  if (!agreed) return say(`Kept: ${data.dir}`);
+  if ((await whoIsThere(portInUse())) === 'us') {
+    throw new Problem(
+      `Officommand is still running and would write to ${data.dir} again.\n` +
+        'Stop it with: npm run stop\nThen run this command once more. The folder was not deleted.',
+    );
+  }
+  deleteData(data);
+  say(existsSync(data.dir) ? `Deleted our files in ${data.dir}. Other files are still there.` : `Deleted: ${data.dir}`);
+  say('Now you can delete this project folder as well.');
+}
+
+main().catch((error: unknown) => {
+  process.stderr.write(`${error instanceof Problem ? error.message : (error as Error).stack}\n`);
+  process.exitCode = 1;
+});

@@ -1,0 +1,89 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { CONTENT_SECURITY_POLICY, DEFAULT_PORT, ROUTES } from './src/core/runtime.ts';
+
+const service = `http://127.0.0.1:${process.env.OFFICOMMAND_PORT ?? DEFAULT_PORT}`;
+/** The service refuses foreign hosts and origins, so the dev server speaks in its name. */
+const toService = { target: service, changeOrigin: true, headers: { origin: service } };
+
+const LICENSE_LIST = 'licenses.json';
+
+/**
+ * Turns Vite's list of bundled packages into licenses.txt. Vite looks at scripts only, so packages of which just files
+ * are used, such as fonts, are added here. A package without a text stops the build.
+ */
+function licenses(): Plugin {
+  return {
+    name: 'licenses',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const list = bundle[LICENSE_LIST];
+        if (list?.type !== 'asset') return this.error('Vite did not list the licenses of the bundled packages.');
+        delete bundle[LICENSE_LIST];
+        const { root } = this.environment.config;
+        const packages = JSON.parse(String(list.source)) as {
+          name: string;
+          version: string;
+          identifier?: string;
+          text?: string;
+        }[];
+
+        const files = Object.values(bundle).flatMap((file) => (file.type === 'asset' ? file.originalFileNames : []));
+        const folders = files.flatMap((file) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/.exec(file)?.[0] ?? []);
+        for (const folder of new Set(folders.map((path) => resolve(root, path)))) {
+          const { name, version, license } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+          if (packages.some((known) => known.name === name && known.version === version)) continue;
+          const file = readdirSync(folder).find((entry) => /^licen[cs]e/i.test(entry));
+          packages.push({ name, version, identifier: license, text: file && readFileSync(join(folder, file), 'utf8') });
+        }
+
+        const texts = packages.map(({ name, version, identifier, text }) => {
+          // For packages that come without one. The version is in the name, so that each new one is looked at again.
+          const ours = `licenses/${name.replace('/', '+')}@${version}.txt`;
+          if (!text && existsSync(join(root, ours))) text = readFileSync(join(root, ours), 'utf8');
+          if (!text?.trim()) return this.error(`${name} ${version} has no license text. Put the one of its repository into ${ours}`);
+          const heading = `${name} ${version}${identifier ? ` (${identifier})` : ''}`;
+          return `${heading}\n${'='.repeat(heading.length)}\n\n${text.trim()}\n`;
+        });
+        this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: texts.sort().join('\n\n') });
+      },
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [react(), licenses()],
+  server: {
+    host: '127.0.0.1',
+    port: DEFAULT_PORT + 1,
+    proxy: {
+      [ROUTES.live]: { ...toService, ws: true, rewriteWsOrigin: true },
+      '/api': toService,
+    },
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: DEFAULT_PORT + 2,
+    headers: { 'Content-Security-Policy': CONTENT_SECURITY_POLICY },
+  },
+  build: {
+    outDir: 'dist/web',
+    // Inlined files would become data: addresses, which the content security policy refuses for fonts.
+    assetsInlineLimit: 0,
+    license: { fileName: LICENSE_LIST },
+    modulePreload: { polyfill: false },
+    // three.js alone is larger than the default limit; it is loaded separately from the interface.
+    chunkSizeWarningLimit: 1200,
+    rolldownOptions: { input: ['index.html', 'app/index.html'] },
+  },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    // Tests of the command line start several processes each, which takes longer on a busy computer.
+    testTimeout: 20_000,
+  },
+});

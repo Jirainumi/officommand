@@ -1,0 +1,144 @@
+.rooms {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+
+.rooms legend {
+  float: left;
+  align-self: center;
+  max-width: 13rem;
+  margin-right: 1rem;
+  padding: 0;
+  color: var(--soft);
+  text-align: right;
+}
+
+.rooms label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  min-width: 6.25rem;
+  padding: 0.45rem 0.6rem 0.4rem;
+  border-radius: 0.5rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.rooms svg {
+  width: 3.5rem;
+  height: auto;
+  transition: transform 180ms ease-out;
+}
+
+.rooms label:hover svg {
+  transform: translateY(-0.2rem);
+}
+
+.rooms label:hover {
+  color: var(--ink);
+}
+
+.rooms label:has(:checked) {
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rooms label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.rooms input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 1380px) {
+  .rooms label {
+    min-width: 0;
+  }
+
+  .rooms legend {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 1000px) {
+  .rooms label {
+    padding-inline: 0.3rem;
+    font-size: 0.875rem;
+  }
+
+  .rooms svg {
+    width: 3rem;
+  }
+}
+
+/* On a phone the rooms speak for themselves; only the chosen one is named, in the line above. */
+@media (max-width: 860px), (max-width: 1000px) and (max-height: 500px) {
+  .rooms {
+    position: relative;
+    gap: 0;
+  }
+
+  .rooms label {
+    position: static;
+    flex: 1;
+    align-content: center;
+    height: 2.75rem;
+    padding: 0;
+  }
+
+  .rooms svg {
+    width: 2.75rem;
+  }
+
+  .rooms span {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    margin-bottom: 0.4rem;
+    font-size: 0.875rem;
+  }
+
+  .rooms label:not(:has(:checked)) span,
+  .rooms input {
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .rooms span {
+    font-size: 0.8125rem;
+  }
+}
+
+/* No space for the name on a phone on its side and on the narrowest ones. */
+@media (max-width: 359px), (min-width: 640px) and (max-width: 1000px) and (max-height: 500px) {
+  .rooms label span {
+    clip-path: inset(50%);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1000px) and (max-height: 500px) {
+  .rooms label {
+    flex: none;
+    width: 2.75rem;
+  }
+}
+
+:global(::view-transition-old(root)),
+:global(::view-transition-new(root)) {
+  animation: none;
+  mix-blend-mode: normal;
+}

@@ -1,0 +1,142 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 3.5rem;
+  padding: 0 0.75rem;
+}
+
+.home {
+  flex: none;
+  font-size: 1.125rem;
+}
+
+.home a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: 0.25rem;
+  text-decoration: none;
+}
+
+.counts {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.waiting {
+  min-height: 1.75rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.1875rem;
+  background: var(--note);
+  color: var(--note-ink);
+  font-weight: 650;
+}
+
+.waiting:hover {
+  text-decoration: underline;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.theme {
+  width: 11.75rem;
+}
+
+.language {
+  width: 7.25rem;
+}
+
+@media (pointer: coarse) {
+  /* The larger letters there need it. */
+  .language {
+    width: 7.75rem;
+  }
+
+  .home a {
+    min-height: 2.75rem;
+  }
+
+  /* The label stays small, the place to tap does not. */
+  .waiting {
+    position: relative;
+    z-index: 1;
+  }
+
+  .waiting::after {
+    position: absolute;
+    inset: -0.25rem 0 -0.75rem;
+    content: '';
+  }
+}
+
+/* Icons are enough where every pixel belongs to the office; the names stay in the menus themselves. */
+@media (max-width: 1020px) {
+  .home span {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .theme,
+  .language {
+    width: 2.75rem;
+  }
+
+  .theme select,
+  .language select {
+    padding: 0;
+    color: transparent;
+  }
+
+  .theme svg:first-of-type,
+  .language svg:first-of-type {
+    left: 0.75rem;
+  }
+
+  .theme svg:last-of-type,
+  .language svg:last-of-type {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.4rem 0.75rem;
+  }
+
+  .counts {
+    order: 1;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    min-height: 1.75rem;
+  }
+
+  .tools {
+    gap: 0.125rem;
+  }
+
+  .bar fieldset label {
+    padding: 0 0.6rem;
+  }
+}
+
+/* The settings have it as well. */
+@media (max-width: 380px), (max-width: 700px) and (max-height: 500px) {
+  .language {
+    display: none;
+  }
+}

@@ -1,0 +1,74 @@
+/*
+ * Every surface is quiet. `--note`, the yellow of a sticky note, belongs to one thing alone: somebody is waiting
+ * for you. Nothing else may use it. The greens say that somebody's work is finished: `--done` just now, `--idle`
+ * a while ago, `--done-ink` for the shape on either. They are the greens of the office, darker on light ground.
+ */
+:root {
+  color-scheme: light;
+  --ground: #dfe7d5;
+  --raised: #f1f5eb;
+  --line: #bac8b0;
+  --ink: #1b2b25;
+  --soft: #4a5b52;
+  --alarm: #a9261c;
+  --done: #178542;
+  --idle: #2f8a69;
+  --done-ink: #ffffff;
+  --note: #ffcd2e;
+  --note-ink: #2b2200;
+  --note-soft: #594700;
+}
+
+/* The app follows the theme of the office. */
+[data-theme='night'] {
+  color-scheme: dark;
+  --ground: #181d36;
+  --raised: #252c4d;
+  --line: #3a4470;
+  --ink: #eef0fa;
+  --soft: #aeb6d6;
+  --alarm: #ffa297;
+  --done: #35c46a;
+  --idle: #6fcfa8;
+  --done-ink: #0c2618;
+}
+[data-theme='leather'] {
+  color-scheme: dark;
+  --ground: #2b211b;
+  --raised: #3b2e26;
+  --line: #544337;
+  --ink: #f5ece1;
+  --soft: #c9b7a5;
+  --alarm: #ffa48f;
+  --done: #35c46a;
+  --idle: #6fcfa8;
+  --done-ink: #0c2618;
+}
+[data-theme='mediterranean'] {
+  --ground: #f6f2e9;
+  --raised: #ffffff;
+  --line: #d8d3c4;
+  --ink: #16344d;
+  --soft: #4b6376;
+}
+[data-theme='nordic'] {
+  --ground: #edeeeb;
+  --raised: #fbfbf9;
+  --line: #d6cbb8;
+  --ink: #272d2f;
+  --soft: #575f61;
+}
+[data-theme='pastel'] {
+  --ground: #f6edf1;
+  --raised: #fffafc;
+  --line: #e1cfda;
+  --ink: #42314e;
+  --soft: #6a5676;
+}
+[data-theme='classic'] {
+  --ground: #e8e8e5;
+  --raised: #f8f8f6;
+  --line: #c9c9c3;
+  --ink: #24282a;
+  --soft: #54585a;
+}

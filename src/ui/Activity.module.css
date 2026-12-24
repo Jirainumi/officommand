@@ -1,0 +1,32 @@
+.empty {
+  padding: 1rem 0;
+  color: var(--soft);
+}
+
+.moves li {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.3rem 0;
+}
+
+.moves time {
+  color: var(--soft);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.moves strong {
+  margin-right: 0.15rem;
+  font-weight: 650;
+}
+
+.moves li[data-kind='failed'] p {
+  color: var(--alarm);
+}
+
+.file {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}

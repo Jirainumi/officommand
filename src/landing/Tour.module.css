@@ -1,0 +1,529 @@
+.tour {
+  --strip: 6.25rem;
+
+  position: relative;
+}
+
+/* The office takes the whole window. It has no ground of its own: it stands on the page. */
+.held {
+  position: sticky;
+  top: 0;
+  height: calc(100svh - var(--strip));
+  overflow-x: clip;
+}
+
+.picture {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* Without a canvas the office has failed, and the picture is what there is to see. */
+.held:has(canvas) .picture[data-drawn='true'] {
+  opacity: 0;
+  transition: opacity 500ms;
+}
+
+/* Close up the office is everywhere, so the text gets a wall of its own. */
+.held::after {
+  position: absolute;
+  inset: -1px auto -1px 0;
+  width: 48vw;
+  background: linear-gradient(90deg, var(--ground) 78%, transparent);
+  content: '';
+  opacity: 0;
+  transition: opacity 400ms;
+}
+
+/* The camera jumps then, so the wall has to be there at once. */
+[data-still] .held::after {
+  transition: none;
+}
+
+.tour:not([data-stop='opening']) .held::after {
+  opacity: 1;
+}
+
+.missing {
+  position: absolute;
+  z-index: 1;
+  right: var(--edge);
+  bottom: 1rem;
+  left: var(--edge);
+  width: fit-content;
+  margin-left: auto;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+}
+
+.texts {
+  position: relative;
+  margin-top: calc(var(--strip) - 100svh);
+  padding: 0 var(--edge);
+  pointer-events: none;
+}
+
+.texts > * > * {
+  pointer-events: auto;
+}
+
+.opening {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: calc(100svh - var(--strip));
+  padding-top: clamp(5.25rem, 15svh, 9rem);
+}
+
+.opening h1 {
+  font-size: clamp(2.25rem, min(4.5vw, 7.6svh), 6rem);
+  line-height: 1.06;
+}
+
+.opening h1 span {
+  display: block;
+  white-space: nowrap;
+}
+
+.opening > p {
+  max-width: 27rem;
+  margin-top: 1.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.75rem;
+}
+
+.actions a {
+  min-height: 3rem;
+  padding: 0 1.35rem;
+  font-weight: 600;
+}
+
+/* In two lines, given in the text, it ends before the corner of the office. */
+.opening .scope {
+  margin-top: 1rem;
+  color: var(--soft);
+  white-space: pre-line;
+}
+
+.opening .onward {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  margin: auto 0 1.25rem;
+  font-weight: 600;
+  text-underline-offset: 0.3em;
+}
+
+.halt {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  width: min(29rem, 32vw);
+  min-height: 115svh;
+}
+
+.halt:last-child {
+  min-height: calc(100svh - var(--strip));
+}
+
+.halt h2 {
+  font-size: clamp(1.9rem, 3.1vw, 3.25rem);
+}
+
+.halt > p {
+  margin-top: 1.25rem;
+}
+
+/* Keeps its height while a stop has nobody, or the text would jump. */
+.now {
+  width: 100%;
+  min-height: 9rem;
+  margin-top: 1.75rem;
+}
+
+.note {
+  --ground: var(--note);
+  --ink: var(--note-ink);
+
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.75rem;
+  align-items: center;
+  padding: 0.9rem 1rem 1rem;
+  border-radius: 0.1875rem;
+  background: var(--note);
+  color: var(--note-ink);
+}
+
+.note strong,
+.note p {
+  grid-column: 1 / -1;
+}
+
+.note strong {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+}
+
+.note p,
+.note > span {
+  color: var(--note-soft);
+}
+
+.note > span {
+  white-space: nowrap;
+}
+
+.note button {
+  justify-self: start;
+  margin-top: 0.7rem;
+}
+
+.team li {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0 0.6rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.team li[data-sub='true'] {
+  margin-left: 1.6rem;
+}
+
+.team small {
+  grid-column: 2 / -1;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.free {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  font-weight: 600;
+}
+
+.strip {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  height: var(--strip);
+  padding: 0 calc(var(--edge) - 0.6rem) 0 var(--edge);
+  background: var(--ground);
+}
+
+.live p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  font-weight: 600;
+}
+
+.live span {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.live p + p {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+@media (max-width: 1250px) {
+  .held::after {
+    width: 52vw;
+  }
+
+  .halt {
+    width: 36vw;
+  }
+}
+
+@media (max-width: 1000px) {
+  .live {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+}
+
+/* About as high as wide: the text above, the office below it over the whole width. */
+@media (min-width: 861px) and (min-height: 900px) and (max-aspect-ratio: 5/4) {
+  .opening {
+    padding-top: clamp(5.25rem, 9svh, 9rem);
+  }
+
+  .opening h1 {
+    font-size: clamp(2.25rem, min(6.6vw, 5.2svh), 6rem);
+  }
+
+  /* The next text comes into sight before this one is gone, or the column would be mostly empty. */
+  .halt,
+  .halt:last-child {
+    min-height: 62svh;
+    font-size: clamp(1.0625rem, 1.6vw, 1.375rem);
+  }
+
+  .halt h2 {
+    font-size: clamp(2rem, 4vw, 3.75rem);
+  }
+}
+
+/* The smallest of these windows: the text has to end above the wall of the office. */
+@media (min-width: 861px) and (max-width: 1120px) and (min-height: 900px) and (max-height: 1180px) {
+  .opening {
+    padding-top: clamp(4.75rem, 8.5svh, 6rem);
+  }
+
+  .opening h1 {
+    font-size: 4.6svh;
+  }
+
+  .opening > p,
+  .actions {
+    margin-top: 1rem;
+  }
+
+  .actions a {
+    padding: 0 1.1rem;
+  }
+
+  .opening .scope {
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
+  }
+}
+
+/* A phone on its side: the text beside the office again, and everything lower. */
+@media (min-width: 640px) and (max-width: 1000px) and (max-height: 500px) {
+  .tour {
+    --strip: 3rem;
+  }
+
+  .held::after {
+    width: 57vw;
+  }
+
+  .opening {
+    padding-top: clamp(2.75rem, 13.5svh, 3.25rem);
+  }
+
+  .opening h1 {
+    font-size: clamp(1.5rem, min(4.2vw, 8.5svh), 2.25rem);
+  }
+
+  .opening > p,
+  .halt {
+    width: auto;
+    max-width: calc(44vw - var(--edge));
+    font-size: clamp(0.875rem, 1.85vw, 1rem);
+    line-height: 1.35;
+  }
+
+  .opening > p,
+  .halt > p {
+    margin-top: 0.5rem;
+  }
+
+  .actions {
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+  }
+
+  .actions a {
+    min-height: 2.75rem;
+    padding: 0 0.8rem;
+  }
+
+  .opening .scope {
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    white-space: normal;
+  }
+
+  .opening .onward {
+    display: none;
+  }
+
+  .halt {
+    min-height: 110svh;
+    padding: 1rem 0;
+  }
+
+  .halt h2 {
+    font-size: clamp(1.375rem, 3vw, 1.75rem);
+  }
+
+  .now {
+    margin-top: 0.9rem;
+  }
+
+  .live p {
+    flex-wrap: nowrap;
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+
+  .live p + p {
+    font-size: 0.8125rem;
+  }
+}
+
+/* The office above, the texts below it, the rooms under the thumb. */
+@media (max-width: 639px), (max-width: 860px) and (min-height: 501px) {
+  .tour {
+    --strip: 7.25rem;
+    /* On a low phone it leaves room for the text and both buttons. */
+    --office: clamp(11rem, 100svh - 27.25rem, 43svh);
+  }
+
+  .held {
+    z-index: 1;
+    height: var(--office);
+    background: var(--ground);
+  }
+
+  .held::after {
+    display: none;
+  }
+
+  .texts {
+    margin-top: 0;
+  }
+
+  .opening {
+    min-height: calc(100svh - var(--strip) - var(--office));
+    padding: 0.25rem 0 3rem;
+  }
+
+  .opening h1 {
+    font-size: clamp(1.25rem, 6.9vw, 3.5rem);
+  }
+
+  .opening > p {
+    max-width: 34rem;
+    margin-top: 0.9rem;
+  }
+
+  .actions {
+    margin-top: 1.1rem;
+  }
+
+  .opening .scope {
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
+  }
+
+  .opening .onward {
+    display: none;
+  }
+
+  .halt,
+  .halt:last-child {
+    justify-content: flex-start;
+    width: auto;
+    max-width: 34rem;
+    min-height: 78svh;
+    padding-top: 1.25rem;
+  }
+
+  .halt h2 {
+    font-size: clamp(1.6rem, 7vw, 2.5rem);
+  }
+
+  .halt > p {
+    margin-top: 0.75rem;
+  }
+
+  .now {
+    margin-top: 1.1rem;
+  }
+
+  .strip {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0 var(--edge);
+    border-top: 1px solid var(--line);
+  }
+
+  .live p {
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    font-size: 0.9375rem;
+  }
+
+  .live p + p {
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .actions {
+    gap: 0.5rem;
+  }
+
+  .actions a {
+    flex: 1 0 auto;
+    padding: 0 0.7rem;
+  }
+}
+
+/* The demo line and the name of the room share one line. */
+@media (max-width: 380px) {
+  .live p + p {
+    font-size: 0.8125rem;
+  }
+}
+
+/* Both buttons have to end above the strip, even in two rows. */
+@media (max-width: 359px) {
+  .opening > p {
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  .actions {
+    gap: 0.35rem;
+    margin-top: 0.9rem;
+  }
+
+  .actions a {
+    padding: 0 0.5rem;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (max-width: 374px) {
+  .live p {
+    font-size: 0.8125rem;
+  }
+
+  .live span {
+    gap: 0.35rem;
+  }
+}
+
+/* Too narrow for the question to the agent on one line. */
+@media (max-width: 374px), (min-width: 640px) and (max-width: 1000px) and (max-height: 500px) {
+  .now > button {
+    padding-block: 0.5rem;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}

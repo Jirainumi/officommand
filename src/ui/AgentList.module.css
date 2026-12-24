@@ -1,0 +1,119 @@
+.empty {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem 0;
+}
+
+.empty p:first-child {
+  font-weight: 650;
+}
+
+.empty p + p {
+  color: var(--soft);
+}
+
+.project + .project {
+  margin-top: 1rem;
+}
+
+.project h2 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 0.35rem 0;
+  background: var(--ground);
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.subagents {
+  margin-left: 0.55rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: 0.5rem;
+}
+
+.row:hover,
+.row:has([aria-current]) {
+  background: var(--raised);
+}
+
+/* The only filled rows in the list. The tokens inside turn with the ground they stand on. */
+.row[data-status='waiting'] {
+  --ink: var(--note-ink);
+  --soft: var(--note-soft);
+  --raised: rgb(0 0 0 / 0.08);
+
+  margin: 0.125rem 0;
+  border-radius: 0.1875rem;
+  background: var(--note);
+  color: var(--ink);
+}
+
+.open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1rem 1fr auto;
+  gap: 0.05rem 0.55rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.45rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  text-align: left;
+}
+
+/* Subagents have no link of their own; their times still line up with those above. */
+.open:last-child {
+  padding-right: 2.75rem;
+}
+
+@media (pointer: coarse) {
+  .open:last-child {
+    padding-right: 3.25rem;
+  }
+}
+
+.open:focus-visible {
+  outline-offset: -2px;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+[aria-current] .name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.time {
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.summary,
+.about {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.about {
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.row[data-status='error'] .summary {
+  color: var(--alarm);
+}

@@ -1,0 +1,28 @@
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem 1rem;
+  overflow-y: auto;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+
+/* A phone on its side: one row, so that more of the list is visible. */
+@media (max-height: 500px) {
+  .head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}

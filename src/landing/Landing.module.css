@@ -1,0 +1,218 @@
+.page {
+  --edge: clamp(1.25rem, 3.6vw, 4rem);
+  --display: 'Archivo Variable', 'Onest Variable', sans-serif;
+  /* One strong wall of every office, for the part of the page that has to stand out. */
+  --wall: #11505a;
+  --wall-ink: #ecfbfd;
+  --wall-soft: #b3dbe0;
+
+  position: relative;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+:global([data-theme='leather']) .page {
+  --wall: #22355c;
+  --wall-ink: #f6eedd;
+  --wall-soft: #c5cbd9;
+}
+:global([data-theme='mediterranean']) .page {
+  --wall: #1c5c92;
+  --wall-ink: #ffffff;
+  --wall-soft: #d5e6f4;
+}
+:global([data-theme='nordic']) .page {
+  --wall: #3d5758;
+  --wall-ink: #fbfcfb;
+  --wall-soft: #cddad9;
+}
+:global([data-theme='pastel']) .page {
+  --ink: #3f2731;
+  --soft: #6b505c;
+  --wall: #bfe8d6;
+  --wall-ink: #2b2a2a;
+  --wall-soft: #40504a;
+}
+:global([data-theme='classic']) .page {
+  --wall: #28604a;
+  --wall-ink: #fdfcf8;
+  --wall-soft: #cfe3d8;
+}
+
+.page h1,
+.page h2,
+.page h3,
+.page .motto {
+  font-family: var(--display);
+  font-stretch: 116%;
+  font-weight: 640;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.page h3 {
+  letter-spacing: -0.01em;
+}
+
+.page p {
+  text-wrap: pretty;
+}
+
+.skip {
+  position: absolute;
+  z-index: 3;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.top {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  min-height: 5rem;
+  padding: 0 var(--edge);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font: 650 1.25rem/1 'Bricolage Grotesque Variable', sans-serif;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.top nav {
+  display: flex;
+  gap: 1.75rem;
+  margin-left: auto;
+}
+
+.top nav a {
+  padding: 0.6rem 0;
+  font-size: 1rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.top nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.language {
+  width: 7.5rem;
+  font-size: 1rem;
+}
+
+.footer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem 2.5rem;
+  align-items: center;
+  padding: 3rem var(--edge) 3.5rem;
+}
+
+.footer .motto {
+  grid-column: 1 / -1;
+  margin-bottom: 2.5rem;
+  font-size: clamp(min(2.25rem, 10.4vw), 6vw, 6rem);
+  text-wrap: balance;
+}
+
+.footer .ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.ways a {
+  min-height: 3rem;
+  padding: 0 1.35rem;
+  font-weight: 600;
+}
+
+.footer .ways + p {
+  margin-top: 2rem;
+}
+
+.footer .ways + p + p {
+  margin-top: 2rem;
+  text-align: right;
+}
+
+.footer p:last-child {
+  grid-column: 1 / -1;
+  color: var(--soft);
+}
+
+@media (max-width: 860px) {
+  .page {
+    font-size: 1rem;
+  }
+
+  .top {
+    min-height: 3.75rem;
+  }
+
+  .top nav {
+    display: none;
+  }
+
+  .language {
+    margin-left: auto;
+  }
+
+  .footer {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .ways a {
+    flex: 1 0 auto;
+  }
+
+  .footer .ways + p,
+  .footer .ways + p + p {
+    margin-top: 0;
+    text-align: left;
+  }
+}
+
+/* A phone on its side. */
+@media (min-width: 640px) and (max-width: 1000px) and (max-height: 500px) {
+  .top {
+    min-height: 3.25rem;
+  }
+}
+
+/* The name of the language needs the space of the globe. */
+@media (max-width: 359px) {
+  .top {
+    gap: 0.75rem;
+    min-height: 3.25rem;
+  }
+
+  .top .language select {
+    padding-left: 0.7rem;
+  }
+
+  .top .language svg:first-of-type {
+    display: none;
+  }
+}

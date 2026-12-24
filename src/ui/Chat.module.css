@@ -1,0 +1,115 @@
+.chat {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: min(20rem, 100%);
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--raised);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.4rem 0.4rem 0.9rem;
+}
+
+.head h2 {
+  font-size: 1.0625rem;
+}
+
+/* Positioned, so that the unseen names inside scroll along and do not make the page longer. */
+.log {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+  padding: 0 0.9rem 0.75rem;
+  overflow-y: auto;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+
+.notice {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.user,
+.agent {
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.user {
+  align-self: end;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.75rem 0.75rem 0.1875rem;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.failure {
+  color: var(--alarm);
+  font-weight: 550;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.6rem 0.5rem;
+}
+
+.suggestions button {
+  min-height: 2rem;
+  background: var(--ground);
+}
+
+.form {
+  display: flex;
+  gap: 0.4rem;
+  align-items: end;
+  padding: 0 0.6rem 0.6rem;
+}
+
+.form textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 8rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--soft);
+  border-radius: 0.5rem;
+  background: var(--ground);
+  field-sizing: content;
+  resize: none;
+}
+
+.form textarea::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+.form button {
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+}
+
+@media (pointer: coarse) {
+  .suggestions button,
+  .form button,
+  .form textarea {
+    min-height: 2.75rem;
+  }
+
+  /* With less than 16 px an iPhone zooms in. */
+  .form textarea {
+    font-size: 1rem;
+  }
+}
