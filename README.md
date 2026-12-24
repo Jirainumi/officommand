@@ -1,19 +1,106 @@
-# Officommand
+<p align="center">
+  <img src="public/icon.svg" width="76" height="76" alt="">
+</p>
 
-See your Claude Code sessions and their subagents at work in a 3D office on your own computer. Every agent is a
-character with a name and a look of its own. You can tell at a glance who is working, who is done and, above all,
-who is waiting for you.
+<h1 align="center">Officommand</h1>
 
-- Runs locally and opens in the browser. No cloud, no account, no telemetry. Once installed, it makes no requests to
-  the internet, unless you turn on talking to agents.
-- A light touch on Claude Code: the hooks run in the background, print nothing and always report success. Only the end
-  of a session waits for its hook, normally a fraction of a second.
-- Picks up where it left off: after a restart the agents, their names and what they did last are back.
-- Can start together with the computer, in the background and without a window. Off by default, Windows only for now.
-- English and Turkish, six themes, and a demo that needs no Claude Code at all.
+<p align="center">
+  <strong>Agents in the office. You in command.</strong><br>
+  Your Claude Code sessions and their subagents at work in a 3D office on your own computer.
+</p>
 
-Version 0.9.0 · MIT license · by Jirainumi. Officommand is not affiliated with Anthropic. After a build the license
-texts of the libraries and fonts in the pages are in `dist/web/licenses.txt`.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#a-look-around">A look around</a> ·
+  <a href="#six-offices">Six offices</a> ·
+  <a href="#privacy-in-short">Privacy</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/office-still.webp">
+    <img src="docs/images/office.webp" width="1280" alt="The office in motion: agents work at their desks and two play table tennis. One raises its hand with a question, and another gets the permission it was waiting for.">
+  </picture>
+</p>
+
+<p align="center">
+  Version 0.9.0 · MIT license · by Jirainumi · English and Turkish
+</p>
+
+Every agent is a character with a name and a look of its own. You can tell at a glance who is working, who is done
+and, above all, **who is waiting for you**.
+
+- 🏠 **Stays on your computer.** No cloud, no account, no telemetry. Once installed, it makes no requests to the
+  internet, unless you turn on talking to agents.
+- 🪶 **A light touch on Claude Code.** The hooks run in the background, print nothing and always report success. Only
+  the end of a session waits for its hook, normally a fraction of a second.
+- 🔁 **Picks up where it left off.** After a restart the agents, their names and what they did last are back.
+- 🌙 **There when you are.** It can start together with the computer, in the background and without a window. Off by
+  default, Windows only for now.
+
+## A look around
+
+The pictures show the demo, so nobody in them is real.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/waiting.webp" alt="Liam stands at his desk with a raised hand and a yellow question mark above his head. A note says that he needs your permission.">
+      <br><strong>You have the final say</strong><br>
+      An agent that needs a permission, an answer or a decision gets up and raises its hand. One click takes you to its
+      conversation in the Claude desktop app.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/walk-in.webp" alt="The office at eye level: desks, the kitchen and a city at night behind the windows.">
+      <br><strong>Walk in</strong><br>
+      Press <kbd>F</kbd> and walk between the desks with keyboard and mouse. Agents with nothing to do are in the lounge,
+      in the kitchen or at the table tennis table.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/their-screen.webp" alt="The view of an agent on its own monitor. It reads: Working, writing code, write tests for the discounts.">
+      <br><strong>See through their eyes</strong><br>
+      Sit down in an agent's place and read on its monitor what it is doing right now and what it did before.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/talk.webp" alt="An agent answers the question what it is doing in a speech bubble above its desk.">
+      <br><strong>Ask for a report</strong><br>
+      A read-only copy of the session answers, so the work itself is not interrupted. It uses tokens, so it is off until
+      you turn it on.
+    </td>
+  </tr>
+</table>
+
+Seven states tell you how things are:
+
+| | State | What it means |
+| :---: | --- | --- |
+| 🟡 | **Waiting for you** | Needs your permission, an answer or a decision |
+| 🔵 | **Working** | Busy with your request, with what it is doing in plain words |
+| ✅ | **Done** | Has just finished |
+| 🟢 | **Available** | The session is open and there is nothing to do |
+| 🔴 | **Error** | Claude Code reported an error, and you see which kind |
+| 🟣 | **Unknown** | Was working, but has not been heard from for a while |
+| ⚪ | **Disconnected** | The session has ended, and the agent is walking out |
+
+## Six offices
+
+Pick the one you like. The whole program takes on its colors.
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/images/theme-night.webp" alt="Night Studio: blue and violet light, a city at night"><br>Night Studio</td>
+    <td width="33%" align="center"><img src="docs/images/theme-leather.webp" alt="Navy &amp; Leather: dark blue walls, wooden floor, leather sofas"><br>Navy &amp; Leather</td>
+    <td width="33%" align="center"><img src="docs/images/theme-mediterranean.webp" alt="Mediterranean: terracotta floor, blue arched windows"><br>Mediterranean</td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/images/theme-nordic.webp" alt="Nordic: light wood, a snowy forest outside"><br>Nordic</td>
+    <td width="33%" align="center"><img src="docs/images/theme-pastel.webp" alt="Pastel: pink walls, round windows"><br>Pastel</td>
+    <td width="33%" align="center"><img src="docs/images/theme-classic.webp" alt="Classic: gray carpet, blue sofas"><br>Classic</td>
+  </tr>
+</table>
 
 ## Quick start
 
@@ -33,7 +120,8 @@ The Claude desktop app alone is enough, except for two things that need the
 [Claude Code command line](https://code.claude.com/docs/en/setup): noticing soon that you have given a permission,
 and talking to agents. Talking is off by default and also needs you to sign in once by running `claude`.
 
-## Commands
+<details>
+<summary><strong>All commands</strong></summary>
 
 | Command | What it does |
 | --- | --- |
@@ -52,7 +140,13 @@ and talking to agents. Talking is off by default and also needs you to sign in o
 Add `--dry-run` to `hooks install`, `hooks uninstall` or `remove` to see what would change. All options are in
 [docs/installation.md](docs/installation.md).
 
+</details>
+
 ## Privacy in short
+
+```
+Claude Code  →  hook  →  local service  →  your browser        all of it on your computer
+```
 
 The hook keeps a short list of fields and drops everything else before it leaves its process. Prompts, commands, tool
 inputs, outputs, file contents, paths, messages and raw error texts do not even reach the local service. The service
@@ -63,6 +157,12 @@ restart. File names and talking to agents are off until you turn them on. The fu
 ## Honest limits
 
 - Only Claude Code is supported.
+- Developed and tested on Windows. macOS and Linux are supported by design but have not been tried yet. Starting
+  together with the computer exists only on Windows.
+
+<details>
+<summary><strong>More of them, in detail</strong></summary>
+
 - Claude Code reports that it asks for permission, but not that you gave it. If its command line is installed, the
   office looks for that every few seconds, and less often when you take long. Without it, or when you answer within the
   first two or three seconds, an agent can show "waiting for you" until the approved tool has finished.
@@ -75,8 +175,8 @@ restart. File names and talking to agents are off until you turn them on. The fu
 - What happens while the service is off is not seen. After two minutes or more without it, an agent that was working or
   waiting for you is shown as "unknown" until its next event.
 - The link that opens a conversation in the Claude app uses an address that is not officially documented.
-- Developed and tested on Windows. macOS and Linux are supported by design but have not been tried yet. Starting
-  together with the computer exists only on Windows.
+
+</details>
 
 ## Roadmap
 
@@ -101,3 +201,6 @@ None of this exists yet. These are plans, not promises, and there are no dates.
 
 [Installation](docs/installation.md) · [Privacy](docs/privacy.md) · [Troubleshooting](docs/troubleshooting.md) ·
 [Architecture](docs/ARCHITECTURE.md) · [Changes](CHANGELOG.md)
+
+Officommand is not affiliated with Anthropic. Claude and Claude Code are products of Anthropic. After a build the
+license texts of the libraries and fonts in the pages are in `dist/web/licenses.txt`.
