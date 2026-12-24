@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  Version 0.9.0 · MIT license · by Jirainumi · English and Turkish
+  Version 0.9.1 · MIT license · by Jirainumi · English and Turkish
 </p>
 
 Every agent is a character with a name and a look of its own. You can tell at a glance who is working, who is done

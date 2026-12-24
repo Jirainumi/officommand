@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org): the middle number goe
 with a fix. 0.9.0 is the first version with a published state of the code. The ones before it are steps of the
 development, numbered afterwards; they cannot be downloaded separately.
 
+## 0.9.1 (2026-12-24)
+
+- The details of a waiting agent say how soon the office notices a permission you have already given
+- README with pictures from the demo
+
 ## 0.9.0 (2026-12-24)
 
 - Agents go back to work on the screen soon after you have given a permission, answered a question or approved a plan,

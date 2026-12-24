@@ -4,7 +4,7 @@ Bu belge ürünün **ne yaptığını** anlatır, **nasıl yazılacağını** de
 hazır metin yoktur. Mimari, görünüm ve bütün metinler bu projede baştan tasarlanır.
 
 - Sahibi ve tek telif sahibi: **Jirainumi**. Lisans: MIT, yalnız bu adla.
-- Sürüm: **v0.9.0** (SemVer): yeni özellik ortadaki sayıyı, düzeltme son sayıyı artırır. Kod numarayı yalnız
+- Sürüm: **v0.9.1** (SemVer): yeni özellik ortadaki sayıyı, düzeltme son sayıyı artırır. Kod numarayı yalnız
   `package.json` içinden okur; ne zaman ne geldiği `CHANGELOG.md` içindedir.
 
 ## 0. Bağımsızlık kuralı

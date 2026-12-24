@@ -111,7 +111,7 @@ export const uiTexts = defineTexts({
     'details.unknown':
       'Nothing has been heard for a while. That is not an error: a long command may still be running.',
     'details.stillWaiting':
-      'If you have already allowed it, this changes as soon as the step is finished.',
+      'If you have already allowed it, this usually changes within seconds, at the latest when the step is finished.',
     'details.untilAnswer':
       'Even if you have already decided: this stays until you answer or write something there.',
     'details.task': 'Task',
@@ -279,7 +279,8 @@ export const uiTexts = defineTexts({
     'details.waiting': 'Cevabını sohbette ver. Ajan oradan devam eder.',
     'details.unknown':
       'Bir süredir haber yok. Bu hata demek değil: uzun bir komut hâlâ çalışıyor olabilir.',
-    'details.stillWaiting': 'İzni verdiysen bu yazı, adım bitince kendiliğinden değişir.',
+    'details.stillWaiting':
+      'İzni verdiysen bu yazı genellikle birkaç saniyede, en geç adım bitince kendiliğinden değişir.',
     'details.untilAnswer':
       'Kararını çoktan verdiysen bile, orada cevap verene ya da bir şey yazana kadar böyle görünür.',
     'details.task': 'Görev',
