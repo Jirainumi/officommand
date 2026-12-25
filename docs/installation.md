@@ -39,6 +39,19 @@ Claude Code inside WSL has a home folder of its own and does not see hooks that 
 start Officommand on the side on which Claude Code runs, so inside WSL in this case. If no browser opens there, run
 `npm start -- --no-open` and open the printed address on Windows. This has not been tried yet.
 
+## Download
+
+```
+git clone https://github.com/Jirainumi/officommand.git
+cd officommand
+```
+
+Without Git: on the [project page](https://github.com/Jirainumi/officommand) choose Code > Download ZIP, unpack it and
+open a terminal in the folder that holds `package.json`.
+
+Choose a place where the folder can stay. All commands run in it, and autostart starts the program from there. If you move
+it later, run `npm run autostart -- on` again.
+
 ## Setup
 
 ```
@@ -123,6 +136,8 @@ office that is running.
   so look for "Console Window Host" (`conhost.exe`), in the language of your Windows.
 - Run `on` in PowerShell or Windows Terminal from the Start menu. A terminal inside another app may keep the change to
   itself; the command notices that and says so.
+- The office can come two or three minutes after you sign in. Windows starts these programs one after another and can wait
+  up to half a minute for each.
 - At sign-in the program starts as it was last built. Nothing is installed, built or updated then.
 - What it would print goes to `~/.officommand/autostart.log`. The file starts over when it reaches 64 KB.
 - If `OFFICOMMAND_DATA_DIR` or `OFFICOMMAND_PORT` is set when you run `on`, their values are kept for the start at

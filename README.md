@@ -104,12 +104,18 @@ Pick the one you like. The whole program takes on its colors.
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 20.19 or newer. In the folder of this project:
+You need [Node.js](https://nodejs.org) 20.19 or newer and [Git](https://git-scm.com). In a folder where the program can
+stay:
 
 ```
+git clone https://github.com/Jirainumi/officommand.git
+cd officommand
 npm run setup
 npm start
 ```
+
+Without Git: on the project page choose Code > Download ZIP, unpack it, open a terminal in the folder that holds
+`package.json` and go on with `npm run setup`.
 
 `setup` installs the packages, builds the program and asks where the hooks should go: all projects, one project or
 nowhere yet. `start` runs the service and opens `http://127.0.0.1:47615/app/`. Ctrl+C or `npm run stop` stops it.

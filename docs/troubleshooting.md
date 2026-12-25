@@ -62,7 +62,8 @@ use `npm run autostart -- on` instead of `npm start`.
 
 1. `npm run autostart -- status` says whether it is on, whether you switched it off in Windows, and whether the project
    folder or Node.js has moved. `npm run autostart -- on` repairs the last two.
-2. Windows starts such programs a little after you sign in. Give it a minute.
+2. Windows starts such programs one after another and can wait up to half a minute for each. With several of them the
+   office comes two or three minutes after you sign in. `npm run autostart -- on` starts it at once.
 3. `~/.officommand/autostart.log` holds what the last starts had to say, for example that the built program is missing
    or that another program uses the port.
 
