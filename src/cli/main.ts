@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { DEFAULT_PORT } from '../core/runtime';
 import { VERSION } from '../core/version';
+import { recordedVersion } from '../service/versions';
 import {
   dataFolder,
   deleteData,
@@ -12,12 +14,15 @@ import {
   prepareData,
   Problem,
   readInstalls,
+  refuseForeign,
 } from './data';
 import { autostartOff, autostartOn, autostartStatus, startsThis } from './autostart';
+import { findNewer, isChangedCopy, isDownloaded, PROJECT_PROGRAM } from './hand-over';
 import { hookState, installHooks, settingsPath, uninstallHooks, type HookState, type Scope } from './hooks';
 import { simulate } from './simulate';
 import { stopRunning, whoIsThere } from './running';
 import { start } from './start';
+import { beginSwitch, SWITCH, switchTo } from './switch';
 import type { Change } from './settings-file';
 
 const HELP = `Officommand ${VERSION}
@@ -41,17 +46,31 @@ Options
   --no-open             start: do not open the browser, print an address for it instead
   --no-code             start: with --no-open, do not print that address
   --speed <number>      simulate: 1 takes half a minute
+  --version             show the version and do nothing else
   --delete-data         remove: delete the data folder without asking
   --keep-data           remove: keep it without asking`;
 
 const say = (line = '') => void process.stdout.write(`${line}\n`);
 const data = dataFolder();
 
+
 async function main(): Promise<void> {
+  // Bringing the old version back must not depend on the new one.
+  const newer = process.argv[2] === SWITCH ? null : await findNewer(data, dist);
+  if (newer) {
+    try {
+      return void (await import(/* @vite-ignore */ pathToFileURL(newer).href));
+    } catch {
+      // It cannot even be read. This one still works.
+    }
+  }
+
   const { values, positionals } = readArguments();
   const [command = 'help', action, ...rest] = positionals;
+  // Tried by an update before the switch, so it must not touch anything.
+  if (values.version) return say(VERSION);
   if (values.help || command === 'help') return say(HELP);
-  if (rest.length > 0 || (action && command !== 'hooks' && command !== 'autostart')) {
+  if (rest.length > 0 || (action && !['hooks', 'autostart', SWITCH].includes(command))) {
     throw new Problem(`I do not understand "${positionals.join(' ')}".\n\n${HELP}`);
   }
   // Some versions of npm for PowerShell keep the option to themselves and leave only this trace of it.
@@ -73,21 +92,35 @@ async function main(): Promise<void> {
     case 'start': {
       prepareData(data, builtHook());
       let stopping = false;
-      const stop = () => {
+      const stop = (next: string | null) => {
         if (stopping) process.exit(1);
         stopping = true;
-        say('Stopping.');
+        if (next) say(`Version ${next} takes over now and goes on without this window until you stop it with: npm run stop`);
+        else say('Stopping.');
         void service?.close().then(() => process.exit(0));
       };
       const service = await start(data, join(dist, 'web'), {
         openBrowser: !values['no-open'],
         showCode: !values['no-code'],
         say,
-        onStop: () => stopping || stop(),
+        onStop: (next) => stopping || stop(next),
+        updates: {
+          isChanged: () => isChangedCopy(join(program, '..')),
+          onTrial: isDownloaded(data, dist) && recordedVersion(data.dir) !== VERSION,
+          replaceWith(version) {
+            // What every start does first. If it fails now, neither version could start once this office is closed.
+            prepareData(data, builtHook());
+            beginSwitch({ data, dist, port: service!.port }, version);
+          },
+        },
       });
-      if (service) for (const signal of STOP_SIGNALS) process.on(signal, stop);
+      if (service) for (const signal of STOP_SIGNALS) process.on(signal, () => stop(null));
       return;
     }
+    case SWITCH:
+      if (!action) break;
+      // The port of the office that is running. The settings may say something else by now, or nothing at all.
+      return switchTo(action, { data, dist, port: Number(process.env.OFFICOMMAND_PORT), say });
     case 'stop':
       return say(await stopRunning(data, portInUse()));
     case 'autostart':
@@ -123,6 +156,7 @@ function readArguments() {
       allowPositionals: true,
       options: {
         help: { type: 'boolean', short: 'h', default: false },
+        version: { type: 'boolean', default: false },
         project: { type: 'string' },
         hooks: { type: 'string' },
         speed: { type: 'string', default: '1' },
@@ -140,7 +174,11 @@ function readArguments() {
 
 const dist = join(import.meta.dirname, '..');
 const builtHook = () => join(dist, 'hook', 'hook.mjs');
-const autostartOptions = () => ({ data, dist, port: portInUse(), say });
+/** The one in the project folder. Autostart points to it, because it always finds the version that is to run. */
+const program = isDownloaded(data, dist) ? (process.env[PROJECT_PROGRAM] ?? dist) : dist;
+// For the version that we hand over to, in this process or in another one.
+process.env[PROJECT_PROGRAM] = program;
+const autostartOptions = () => ({ data, dist: program, port: portInUse(), say });
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const;
 
 function projectFolder(path: string): string {
@@ -259,7 +297,7 @@ async function remove(dryRun: boolean, deleteIt: boolean, keepIt: boolean): Prom
     !keepIt &&
     (deleteIt ||
       /^y(es)?$/i.test(
-        (await question(`Also delete ${data.dir} with your settings, the token, the backups and the saved office? [y/N] `)) ?? '',
+        (await question(`Also delete ${data.dir} with your settings, the token, the backups, the saved office and downloaded versions? [y/N] `)) ?? '',
       ));
   if (!agreed) return say(`Kept: ${data.dir}`);
   if ((await whoIsThere(data, portInUse())) === 'us') {
@@ -268,6 +306,7 @@ async function remove(dryRun: boolean, deleteIt: boolean, keepIt: boolean): Prom
         'Stop it with: npm run stop\nThen run this command once more. The folder was not deleted.',
     );
   }
+  refuseForeign(data);
   deleteData(data);
   say(existsSync(data.dir) ? `Deleted our files in ${data.dir}. Other files are still there.` : `Deleted: ${data.dir}`);
   say('Now you can delete this project folder as well.');

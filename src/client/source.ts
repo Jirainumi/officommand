@@ -22,6 +22,10 @@ export interface Source {
   ask(request: ChatRequest, onText: (text: string) => void, signal: AbortSignal): Promise<void>;
   /** Opens a session in the Claude desktop app through the service. Rejects with a `Refusal`. */
   openConversation(sessionId: string): Promise<void>;
+  /** The user's answer whether to look for new versions. Rejects with a `Refusal`. */
+  allowUpdates(allowed: boolean): Promise<void>;
+  /** Resolves when the update has begun; the live message tells the rest. Rejects with a `Refusal`. */
+  update(version: string): Promise<void>;
 }
 
 export class Refusal extends Error {

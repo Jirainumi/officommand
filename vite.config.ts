@@ -26,7 +26,8 @@ const LICENSE_LIST = 'licenses.json';
 
 /**
  * Turns Vite's list of bundled packages into licenses.txt. Vite looks at scripts only, so packages of which just files
- * are used, such as fonts, are added here. A package without a text stops the build.
+ * are used, such as fonts, are added here. So are all packages that this project names itself: some of them are built
+ * into the commands and the service, which have no list of their own. A package without a text stops the build.
  */
 function licenses(): Plugin {
   return {
@@ -47,7 +48,11 @@ function licenses(): Plugin {
         }[];
 
         const files = Object.values(bundle).flatMap((file) => (file.type === 'asset' ? file.originalFileNames : []));
-        const folders = files.flatMap((file) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/.exec(file)?.[0] ?? []);
+        const { dependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+        const folders = [
+          ...files.flatMap((file) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/.exec(file)?.[0] ?? []),
+          ...Object.keys(dependencies).map((name) => `node_modules/${name}`),
+        ];
         for (const folder of new Set(folders.map((path) => resolve(root, path)))) {
           const { name, version, license } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
           if (packages.some((known) => known.name === name && known.version === version)) continue;

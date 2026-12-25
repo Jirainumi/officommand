@@ -20,6 +20,7 @@ import { liveMessageSchema, type ChatEvent, type LiveMessage } from '../core/pro
 import { CONTENT_SECURITY_POLICY, LIVE_PROTOCOL, NO_KEY } from '../core/runtime';
 import { MUTE } from '../hook/mute';
 import { browserKey, pageProofFor, proofFor } from '../hook/secrets';
+import { fakeGitHub, NEXT, packBundle } from './fake-release';
 import { rateLimit } from './limits';
 import { startService, type Service, type ServiceOptions } from './server';
 
@@ -65,6 +66,11 @@ async function start(more: Partial<ServiceOptions> = {}): Promise<Service> {
     openAddress: (address) => opened.push(address),
     warn: (line) => warnings.push(line),
     onStop: () => stops++,
+    updates: {
+      isChanged: async () => false,
+      replaceWith: () => {},
+      fetch: () => Promise.reject(new Error('Only the tests of updates ask GitHub.')),
+    },
     // Nowhere in here is a Claude Code, so that no test ever starts the real one.
     env: { PATH: join(root, 'web') },
     ...more,
@@ -219,7 +225,7 @@ describe('who may talk to the service', () => {
   it('no page of another site', async () => {
     for (const origin of ['https://evil.example', 'null', `https://127.0.0.1:${service.port}`, 'http://localhost']) {
       expect(await watch({ origin }).ended).toContain('403');
-      for (const path of ['/api/open-conversation', '/api/chat', '/api/enter']) {
+      for (const path of ['/api/open-conversation', '/api/chat', '/api/enter', '/api/update']) {
         expect((await call('POST', path, { ...page(), origin }, '{}')).status).toBe(403);
       }
     }
@@ -317,6 +323,82 @@ describe('the key of the browsers', () => {
     const { status, body } = await call('POST', '/api/code', hook, '{}');
     expect(status).toBe(200);
     expect((await enter(JSON.parse(body).code)).status).toBe(200);
+  });
+});
+
+describe('updates', () => {
+  const allow = (allowed: unknown, headers: Record<string, string> = page(), to = service) =>
+    call('POST', '/api/allow-updates', headers, JSON.stringify({ allowed }), to);
+  const update = (version: unknown, headers: Record<string, string> = page(), to = service) =>
+    call('POST', '/api/update', headers, JSON.stringify({ version }), to);
+
+  it('are only for our own pages on this computer, with the key of the browser', async () => {
+    const { authorization, ...noKey } = page();
+    const { origin, ...noOrigin } = page();
+    const attempts: [Record<string, string>, number][] = [
+      [noKey, 403],
+      [{ ...noKey, authorization: `${authorization}x` }, 403],
+      // The token of the hook is not enough, with or without an origin.
+      [{ ...noKey, authorization: hook.authorization }, 403],
+      [hook, 403],
+      [noOrigin, 403],
+      [{ ...page(), origin: 'https://evil.example' }, 403],
+      [{ ...page(), 'x-forwarded-for': '10.0.0.1' }, 403],
+      [{ ...page(), host: 'evil.example' }, 421],
+      [{ origin, authorization, 'content-type': 'text/plain' }, 415],
+    ];
+    for (const [headers, status] of attempts) {
+      expect((await allow(true, headers)).status).toBe(status);
+      expect((await update(NEXT, headers)).status).toBe(status);
+    }
+    expect((await call('GET', '/api/update', page())).status).toBe(404);
+    for (const wrong of [undefined, null, 'yes', 1]) expect((await allow(wrong)).status).toBe(400);
+    for (const wrong of [undefined, null, 1, 'x'.repeat(21)]) expect((await update(wrong)).status).toBe(400);
+    expect(existsSync(join(root, 'updates.json'))).toBe(false);
+  });
+
+  it('are asked about once, and never on another computer', async () => {
+    const viewer = watch();
+    const remote = watch({ 'x-forwarded-for': '10.0.0.1' });
+    expect((await viewer.until(() => true)).service.updates).toMatchObject({ allowed: null, offer: null });
+    expect((await allow(false)).status).toBe(204);
+    await viewer.until(({ service }) => service.updates?.allowed === false);
+    expect((await remote.until(() => true)).service.updates).toBeNull();
+    expect(remote.messages.every(({ service }) => service.updates === null)).toBe(true);
+    await service.close();
+    expect((await watch({}, await start()).until(() => true)).service.updates?.allowed).toBe(false);
+  });
+
+  it('are installed when the page asks for the version on offer', async () => {
+    const replaced: string[] = [];
+    let next: string | null = null;
+    const to = await start({
+      onStop: (version) => (next = version),
+      updates: { isChanged: async () => false, replaceWith: (v) => replaced.push(v), fetch: fakeGitHub(packBundle()).get },
+      // Enough for Node.js itself, which is started once to try the new version.
+      env: process.env,
+    });
+    const viewer = watch({}, to);
+    expect((await update(NEXT, page(to), to)).body).toBe('{"code":"invalid"}');
+    await allow(true, page(to), to);
+    await viewer.until(({ service }) => service.updates?.offer?.version === NEXT);
+    expect((await update('99.0.0', page(to), to)).status).toBe(409);
+    expect((await update(NEXT, page(to), to)).status).toBe(202);
+    const second = await update(NEXT, page(to), to);
+    expect([second.status, second.body]).toEqual([409, '{"code":"busy"}']);
+    await viewer.until(({ service }) => service.updates?.step === 'restarting');
+    expect(replaced).toEqual([NEXT]);
+    expect((await call('POST', '/api/stop', hook, '{}', to)).status).toBe(204);
+    expect(next).toBe(NEXT);
+  });
+
+  it('cannot be asked for again and again', async () => {
+    const answers = [];
+    for (let i = 0; i < 6; i++) answers.push((await update(NEXT)).status);
+    expect(answers).toEqual([...Array(5).fill(409), 429]);
+    const choices = [];
+    for (let i = 0; i < 6; i++) choices.push((await allow(false)).status);
+    expect(choices).toEqual([...Array(5).fill(204), 429]);
   });
 });
 

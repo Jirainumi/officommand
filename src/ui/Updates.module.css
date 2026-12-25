@@ -1,0 +1,76 @@
+.question {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.25rem 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--raised);
+}
+
+.question h2 {
+  font-size: 1.0625rem;
+}
+
+.question p,
+.soft {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+/* Neither answer looks like the right one. */
+.question div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* It stands in the top bar, where nothing breaks into lines. */
+.panel {
+  white-space: normal;
+}
+
+.out {
+  color: var(--ink);
+}
+
+.notes {
+  max-height: min(14rem, 40dvh);
+  padding: 0.6rem 0.75rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.panel > a {
+  justify-self: start;
+}
+
+.commands {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.problem {
+  color: var(--alarm);
+  font-weight: 550;
+}
+
+/* The place stays, because a message is read out only when it appears in one that was there before. */
+.problem:empty {
+  margin-top: -1.25rem;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choice [aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}

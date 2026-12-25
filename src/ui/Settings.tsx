@@ -1,5 +1,6 @@
 import { useOffice, useReducedMotion, useTexts } from '../client';
 import { MOTIONS, QUALITIES } from '../client/settings';
+import { SETTINGS_BUTTON } from './closing';
 import controls from './controls.module.css';
 import { Icon } from './Icon';
 import { LanguagePicker, ThemePicker } from './pickers';
@@ -7,6 +8,7 @@ import { Segmented } from './Segmented';
 import styles from './Settings.module.css';
 import { SHORTCUTS } from './shortcuts';
 import { uiTexts } from './texts';
+import { useAnswer } from './Updates';
 
 /** A native popover: it closes with Escape or a click elsewhere and gives the focus back by itself. */
 export function Settings() {
@@ -16,9 +18,11 @@ export function Settings() {
   const service = useOffice((state) => state.service);
   const change = useOffice((state) => state.change);
   const still = useReducedMotion();
+  const answer = useAnswer();
   return (
     <>
       <button
+        id={SETTINGS_BUTTON}
         className={controls.icon}
         popoverTarget="settings"
         aria-label={t('settings')}
@@ -91,6 +95,19 @@ export function Settings() {
           <div>
             <p className={styles.name}>{t('talk.label')}</p>
             <p className={styles.hint}>{t(service.chat ? 'talk.on' : 'talk.off')}</p>
+          </div>
+        )}
+        {mode === 'live' && service?.updates && (
+          <div>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={service.updates.allowed === true}
+                onChange={(event) => void answer(event.target.checked)}
+              />
+              {t('updates.label')}
+            </label>
+            <p className={styles.hint}>{t('updates.hint')}</p>
           </div>
         )}
         {(['outside', 'inside'] as const).map((place) => (

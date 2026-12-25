@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveMessage } from '../core/protocol';
 import { LIVE_PROTOCOL, NO_KEY } from '../core/runtime';
+import { VERSION } from '../core/version';
 // eslint-disable-next-line no-restricted-imports -- only here: both ends have to sign the same way
 import { pageProofFor } from '../hook/secrets';
 import { KEY_STORAGE } from './key';
@@ -32,7 +33,7 @@ class FakeSocket {
 const empty: LiveMessage = {
   agents: [],
   moves: [],
-  service: { version: '1.2.3', chat: false },
+  service: { version: '1.2.3', chat: false, updates: null },
 };
 
 const KEY = 'k'.repeat(43);
@@ -95,6 +96,27 @@ describe('the live connection', () => {
       expect(links).toEqual(['lost']);
     },
   );
+
+  it('loads the page again, once, for a service that speaks differently and has another version', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (name: string) => kept.get(name) ?? null,
+      setItem: (name: string, value: string) => void kept.set(name, value),
+    });
+    const reload = vi.fn();
+    Object.assign(address, { reload });
+    const { links } = connect();
+    for (const strange of [
+      { ...empty, agents: 'none', service: { version: VERSION } },
+      { service: { version: '99.0.0', updates: 'new' }, crowd: [] },
+      { service: { version: '99.0.0', updates: 'new' }, crowd: [] },
+    ]) {
+      FakeSocket.last.say(strange);
+      vi.advanceTimersByTime(10_000);
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(links.at(-1)).toBe('lost');
+  });
 
   it('keeps trying, more and more slowly, and recovers by itself', () => {
     const { links } = connect();
@@ -312,10 +334,19 @@ describe('asking an agent', () => {
 
   it('presents the key', async () => {
     stored.set(KEY_STORAGE, KEY);
-    let headers: unknown;
-    vi.stubGlobal('fetch', (_: string, init: RequestInit) => ((headers = init.headers), Promise.resolve(new Response())));
+    const requests: unknown[] = [];
+    vi.stubGlobal('fetch', async (route: string, { headers, body }: RequestInit) => {
+      requests.push([route, (headers as Record<string, string>).authorization, body]);
+      return new Response();
+    });
     await liveSource.openConversation('s1');
-    expect(headers).toMatchObject({ authorization: `Bearer ${KEY}` });
+    await liveSource.allowUpdates(true);
+    await liveSource.update('1.2.3');
+    expect(requests).toEqual([
+      ['/api/open-conversation', `Bearer ${KEY}`, '{"sessionId":"s1"}'],
+      ['/api/allow-updates', `Bearer ${KEY}`, '{"allowed":true}'],
+      ['/api/update', `Bearer ${KEY}`, '{"version":"1.2.3"}'],
+    ]);
   });
 
   it('reports how it went wrong', async () => {

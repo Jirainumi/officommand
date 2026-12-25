@@ -8,7 +8,7 @@ import { createOfficeStore } from './store';
 function office(...sessions: string[]): LiveMessage {
   const engine = new OfficeEngine();
   for (const session of sessions) engine.receive({ event: 'SessionStart', at: 1_000, session }, 1_000);
-  return { ...engine.snapshot(1_000), service: { version: '1.2.3', chat: true } };
+  return { ...engine.snapshot(1_000), service: { version: '1.2.3', chat: true, updates: null } };
 }
 
 class FakeSource implements Source {
@@ -29,6 +29,8 @@ class FakeSource implements Source {
     });
   }
   async openConversation() {}
+  async allowUpdates() {}
+  async update() {}
 }
 
 let saved: Map<string, string>;

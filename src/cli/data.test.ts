@@ -64,8 +64,11 @@ describe('the data folder', () => {
 
   it('goes as a whole when nothing else is in it', () => {
     prepareData(data, hook, {});
-    writeFileSync(join(data.backups, backupName('/x/settings.json')), 'x');
+    const { dir, backups, versions, ...files } = data;
+    for (const path of Object.values(files)) writeFileSync(path, 'x');
+    for (const name of ['1.0.0', '1.1.0.part']) mkdirSync(join(versions, name, 'cli'), { recursive: true });
+    writeFileSync(join(backups, backupName('/x/settings.json')), 'x');
     deleteData(data);
-    expect(existsSync(data.dir)).toBe(false);
+    expect(existsSync(dir)).toBe(false);
   });
 });

@@ -28,6 +28,7 @@ Claude Code ──stdin──> hook ──POST /api/events──> service ──
 | `src/office` | Everything 3D, including the six palettes | B |
 | `src/ui`, `src/landing`, `index.html`, `app/`, `public/` | App shell, landing page, design tokens, fonts in use | C |
 | `tools/stills` | A page for the dev server that takes the pictures in `src/landing/stills` | C |
+| `tools/bundle.mjs` | Packs a build for a release | A |
 
 Nobody edits another owner's folder. If a frozen file has to change, or a dependency is missing, say so in the
 report instead of changing it. ESLint enforces the import directions. Three imports cross areas: `ui` and `landing`
@@ -41,8 +42,10 @@ load `office/OfficeView`, and `landing` may use `ui`.
 | Data folder | `~/.officommand` | `OFFICOMMAND_DATA_DIR` |
 | Claude Code settings | `~/.claude` | `CLAUDE_CONFIG_DIR` (Claude Code's own variable) |
 | Marker on our hook commands | `--officommand-hook` | none |
-| Browser storage | `officommand.settings`, and `officommand.key` for the key of the browser | none |
+| Browser storage | `officommand.settings`, `officommand.key` for the key, `officommand.page` for one tab only | none |
 | Startup entry | `Officommand` under `HKCU\Software\Microsoft\Windows\CurrentVersion` | `OFFICOMMAND_STARTUP_KEY`, for tests only |
+| Downloaded versions | `versions/<version>/` in the data folder; the file `version` there says which one runs | none |
+| New releases | `REPOSITORY_ID` and `REPOSITORY` in `core/runtime.ts`, on GitHub | none, on purpose |
 
 Tests always set the overrides to a temporary folder, a free port and a registry key of their own. They never touch the
 real home folder. The version is written in `package.json` only; code reads `VERSION` from `core/version`.
@@ -175,9 +178,12 @@ documented for scripts and ends after a fraction of a second.
 - `ROUTES.enter`: POST `{ code }`; answers `{ key }`.
 - `ROUTES.chat`: POST `ChatRequest`; answers with one `ChatEvent` per line, ending in `end` or `failure`.
 - `ROUTES.openConversation`: POST `{ sessionId }`; answers 204.
+- `ROUTES.allowUpdates`: POST `{ allowed }`; answers 204. `ROUTES.update`: POST `{ version }`, the one the user has seen;
+  answers 202 as soon as the update has begun. The rest is in `service.updates` of the live message.
 - A refusal has a 4xx or 5xx status and the body `{ "code": FailureCode }`.
-- `ROUTES.chat` and `ROUTES.openConversation` need the service's own origin and the key as `Bearer`; events, codes and
-  stopping need the token and no origin at all. Pages, the demo and `GET /api/health` are open.
+- `ROUTES.chat`, `ROUTES.openConversation`, `ROUTES.allowUpdates` and `ROUTES.update` need the service's own origin and
+  the key as `Bearer`, and refuse whoever comes through a proxy; events, codes and stopping need the token and no origin
+  at all. Pages, the demo and `GET /api/health` are open.
 - `GET /api/health` says that this is an Officommand, but not whose. That takes the proof.
 - `POST /api/code` with the body `{}` answers `{ code }` for one browser.
 - `POST /api/stop` with the body `{}` answers 204, then does what Ctrl+C does. The service saves before it gives up the
@@ -198,6 +204,69 @@ documented for scripts and ends after a fraction of a second.
   with the input and output it would get from a parent.
 - Packaged apps have a private copy of the registry. The entry is therefore read back through WMI, which sees what
   Windows sees.
+
+### New versions (A)
+
+`service/updates.ts` keeps the state, asks and installs. `service/release.ts` talks to GitHub, `service/bundle.ts` checks
+what came, `service/versions.ts` owns the folder of the versions, `cli/switch.ts` replaces the running service and
+`cli/hand-over.ts` decides which version runs.
+
+- **Asking.** Only with the user's permission: at the start, then 24 hours after the last try. If nobody could be reached
+  at all, one hour later, because after signing in the network is often not there yet. A minute after a download that
+  failed or was damaged, because the release may have been replaced or withdrawn. GitHub is asked by the number of the
+  repository, which nobody can take over, as they could a name. While `NODE_TLS_REJECT_UNAUTHORIZED` is `0`, nothing is
+  asked or downloaded.
+- **`updates.json`** holds the answer of the user, the time of the next try, what was found and the last failure. If it is
+  damaged, the user is asked again. A failure is reported only together with the offer it belongs to, and forgotten when
+  the next try begins or the file of the release changes.
+- **The bundle** is `officommand-<version>.json.gz` at the release: JSON with `name`, `version`, `node` (the oldest
+  Node.js it runs on) and `files`, from path to Base64. `npm run bundle` makes a build and this file from it. JSON and gzip
+  come with Node.js, so nothing has to unpack an archive format that knows links or absolute paths.
+- **What is checked.** The address is made from the version and never taken from an answer. Every redirect has to be
+  https. Size and SHA-256 have to be those that GitHub states, before anything is unpacked. Every path has to be made of
+  plain characters and lie in `cli/`, `web/` or `hook/`.
+- **Trying.** The files go to `versions/<version>.part`, which is then renamed. A folder with the name of a version is
+  therefore complete. It has to answer `--version` once before the running office is touched.
+- **Switching.** The service first does what every start begins with (`prepareData`). If that fails, for example because
+  the settings are damaged, it stays and reports `notStarted`. Then it starts `main.mjs switch <version>` from its own
+  folder, so the old code is in charge. That process gets the port and the data folder of the running office as
+  `OFFICOMMAND_PORT` and `OFFICOMMAND_DATA_DIR` and hands them on to whatever it starts, so it does not matter what the
+  settings say by now. Every later start reads them as usual.
+- **Trial.** The process asks the service to stop, starts the new version and waits until it has answered as our office,
+  with the right version, for five seconds. Only then does it write `version`. Until then the new version reports the
+  step `restarting`, and no page takes it for installed.
+- **Going back.** Whatever goes wrong after the stop, the process ends what it has started, notes the failure in
+  `updates.json` and starts the old version. If another program has taken the port, it tries for a minute and writes the
+  reason to the log. Wherever it breaks off, the next start is one of the version from before.
+- **Without a window.** Both are started detached, which on Windows means without a console. Every console program that
+  such a service starts would open one, so each needs `windowsHide`. They run through `background.mjs` in the data
+  folder, a copy of the launcher of autostart, and write to the same log.
+- **Which version runs.** The program in the project folder looks at `version` before every command. If that version is
+  complete and strictly newer, it loads its `main.mjs` into the same process. A downloaded version never hands over.
+  `OFFICOMMAND_PROGRAM` tells it where the project folder is; autostart always points there.
+- **Copies of the user.** With a `.git` folder and changed files, commits that no remote branch and no tag has, or an
+  `origin` that is not `REPOSITORY`, the program in the project folder always runs and `ROUTES.update` refuses. If Git
+  cannot say, the copy counts as changed too.
+- **Pages** load themselves again when the service has another version, once for each (`client/page.ts`). They wait until
+  its trial is over, and while a question is being written or answered. A page that cannot read the messages of a newer
+  service does not wait. Should that version then have to go, the page of the old one comes back and says why.
+
+An installed version is updated by its own code. Later versions therefore have to keep what that code relies on: the
+name and form of the bundle with all of `PROGRAM_FILES`, `--version` that prints nothing else, `start` with `--no-open`
+and `--no-code`, `GET /api/health` with the version, the proof, the forms of `version` and `updates.json`,
+`OFFICOMMAND_PROGRAM`, `OFFICOMMAND_PORT` and `OFFICOMMAND_DATA_DIR`, and `service.version` in the live message.
+
+The version from before may also have to take over again, and the program in the project folder stays the old one:
+
+- A new version must never write a key into `config.json` that the old one refuses. The old one would not start.
+- If `office.json` gets another form, the old version starts empty after a return.
+- The token, the commands of the hooks, and `autostart.json` with its launcher keep their form. They were written by one
+  version and are used by the other.
+
+No setting leads the check or the download to another place. Tests hand in their own `fetch` (`service/fake-release.ts`).
+
+To publish a version: `npm run bundle`, which builds first, then attach the file from `release/` to the release
+`v<version>`. Without it the version is not offered to anybody.
 
 ### Store (B, C)
 
@@ -276,10 +345,10 @@ Each area has a `texts.ts` built with `defineTexts({ en, tr })`. Keys and placeh
 
 The commands for users are in the README. `src/cli/bootstrap.mjs` installs and builds when needed, then runs
 `dist/cli/main.mjs`. The build has three parts: `dist/web` (pages), `dist/hook` (the hook) and `dist/cli` (commands and
-service, which load their packages from `node_modules`).
+service in one file, with their packages inside, because an update brings no `node_modules`).
 
-`npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run preview`, and `npm run check`
-for all checks. For one area: `npx vitest run src/office`, `npx eslint src/office`.
+`npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run bundle`, `npm run preview`, and
+`npm run check` for all checks. For one area: `npx vitest run src/office`, `npx eslint src/office`.
 
 The dev and the preview server speak to the running service in its own name. They therefore refuse foreign hosts and
 origins themselves (`vite.config.ts`). A browser stores its key per port, so the first time run
@@ -289,7 +358,7 @@ origins themselves (`vite.config.ts`). A browser stores its key per port, so the
 
 CSS Modules, plus plain CSS for tokens and fonts. Fonts are the Fontsource packages Onest and Bricolage Grotesque, and
 Archivo for the headings of the landing page; all contain the Turkish letters. Three.js add-ons come from
-`three/addons`. No Drei: it loads files from the internet by default. Everything shipped to the browser is under MIT,
-BSD-3-Clause or OFL-1.1.
-The build stops if a bundled package has no license text. For a package that is published without one, `licenses/` holds
+`three/addons`. No Drei: it loads files from the internet by default. Everything shipped is under MIT, BSD-3-Clause or
+OFL-1.1. `dist/web/licenses.txt` holds the texts, also of the packages inside `dist/cli`. The build stops if a bundled
+package has no license text. For a package that is published without one, `licenses/` holds
 the text from its repository, for exactly one version.

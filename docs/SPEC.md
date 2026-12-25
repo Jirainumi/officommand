@@ -4,7 +4,7 @@ Bu belge ürünün **ne yaptığını** anlatır, **nasıl yazılacağını** de
 hazır metin yoktur. Mimari, görünüm ve bütün metinler bu projede baştan tasarlanır.
 
 - Sahibi ve tek telif sahibi: **Jirainumi**. Lisans: MIT, yalnız bu adla.
-- Sürüm: **v0.9.2** (SemVer): yeni özellik ortadaki sayıyı, düzeltme son sayıyı artırır. Kod numarayı yalnız
+- Sürüm: **v0.10.0** (SemVer): yeni özellik ortadaki sayıyı, düzeltme son sayıyı artırır. Kod numarayı yalnız
   `package.json` içinden okur; ne zaman ne geldiği `CHANGELOG.md` içindedir.
 
 ## 0. Bağımsızlık kuralı
@@ -26,7 +26,8 @@ Claude Code ile aynı anda birkaç iş yürüten biri, hangi ajanın çalıştı
 3 boyutlu bir ofiste çalışan bir karakter olarak gösterir.
 
 - Kullanıcının kendi bilgisayarında çalışır, tarayıcıda açılır.
-- Bulut, hesap, telemetri ve dış istek yoktur. Yazı tipleri dahil her şey yerelden gelir.
+- Bulut, hesap ve telemetri yoktur. Yazı tipleri dahil her şey yerelden gelir. Kullanıcı izin vermeden internete istek
+  yapılmaz; izin istenen yalnız iki şey vardır: yeni sürüm denetimi (4. bölüm) ve ajanla konuşma (7. bölüm).
 - Claude Code'u yavaşlatmaz, engellemez, çıktısına karışmaz.
 - Windows birinci hedeftir; macOS ve Linux da desteklenir. Node.js 20.19 ve üstü yeterlidir.
 
@@ -132,6 +133,40 @@ türü (test, derleme, git, kurulum…) hook'un içinde sabit bir kelimeye çevr
 - **Çakışma olmaz:** programın kendi veri klasörü (`~/.officommand`), portu (`47615`) ve hook işareti
   (`--officommand-hook`) vardır; ortam değişkenleri `OFFICOMMAND_` ile başlar. Benzer programlarla yan yana çalışabilir.
 
+### Yeni sürümler
+
+**İzin.** Denetim başta kapalıdır. Canlı ofis bir kez sorar: yeni sürümler denetlensin mi? Soru neyin gittiğini söyler:
+günde bir kez GitHub'a sorulur, GitHub IP adresini görür, ajanlar hakkında hiçbir şey gitmez. Cevap ayarlardan değişir.
+"Hayır" denirse bir daha sorulmaz.
+
+**Denetim.** İzin varsa servis açılışta ve sonra günde bir kez bu projenin GitHub'daki son sürümünü sorar. Taslaklar ve
+ön sürümler sayılmaz. İnternet yoksa sessiz kalır, sonra yine dener. İndirme başarısız olursa kısa süre sonra bir kez daha
+sorar, çünkü sürüm değişmiş ya da geri çekilmiş olabilir. İsteği servis yapar, sayfa hiçbir dış adrese bağlanmaz.
+
+**Haber.** Daha yeni bir sürüm varsa ofisin üst çubuğunda küçük bir düğme çıkar. Tıklayınca sürümün numarası, neyin
+değiştiği (düz metin olarak), GitHub sayfasının bağlantısı ve "Güncelle" düğmesi görünür.
+
+**Güncelleme.** Yalnız kullanıcı onaylayınca başlar, hiçbir zaman kendiliğinden olmaz.
+- Sürümle birlikte yayınlanan hazır, derlenmiş tek dosya indirilir. Kullanıcının bilgisayarında paket kurulmaz ve derleme
+  yapılmaz. Dosyanın özeti GitHub'ın bildirdiğiyle aynı değilse kullanılmaz. Hazır dosyası ya da özeti olmayan sürüm
+  güncelleme olarak sunulmaz.
+- Yeni sürüm veri klasöründe kendi klasörüne açılır. **Proje klasöründeki hiçbir dosyaya dokunulmaz.**
+- Önce çalıştığı denenir. Sonra ofis son durumunu kaydedip kapanır, yenisi arka planda, pencere göstermeden açılır. Açık
+  sayfalar kendiliğinden bağlanır ve yenilenir. Ajanlar ve Claude Code bu sırada çalışmayı sürdürür.
+- Yeni sürüm açılmazsa ya da açıldıktan birkaç saniye içinde kapanırsa eskisi geri açılır ve sayfa bunu söyler. Hiçbir
+  adımda ofissiz ya da yarım kalınmaz. Ofis çalışırken ayar dosyası bozulmuş ya da kapı numarası değişmiş olsa da bu
+  geçerlidir: yeni sürüm, çalışan ofisin kapısını ve veri klasörünü devralır.
+- Güncellemeden sonra bütün komutlar ve bilgisayarla birlikte başlama yeni sürümü çalıştırır. Proje klasöründeki sürüm
+  aynı ya da daha yeniyse o çalışır.
+- **Programı değiştirenin değişikliği kaybolmaz:** proje klasörü git ile indirilmişse ve içinde kullanıcının kendi
+  değişikliği varsa düğme yerine çalıştırılacak komutlar gösterilir ve hep proje klasöründeki sürüm çalışır. Başka bir
+  depodan (örneğin kullanıcının kendi çatalından) indirilen kopya ve Git'in yanıt vermediği kopya da böyle sayılır.
+- Eskiyen sürümler sonraki güncellemede silinir. Tam kaldırma hepsini siler.
+
+**Güvenlik.** Güncellemeyi yalnız anahtarı olan bir tarayıcı, ofisin kendi sayfasından ve bu bilgisayardan başlatır; hook'un
+anahtarı bu isteklerde kabul edilmez. Sayfa adres, sürüm ya da dosya seçemez: yalnız servisin bulduğu sürümü onaylar. Yalnız bu projenin GitHub
+adresinden, yalnız daha yeni sürüm kurulur. Dosyanın boyutu ve içindeki yollar denetlenir, kendi klasörünün dışına yazamaz.
+
 ## 5. Ofis (3D)
 
 Yukarıdan, eğik açıyla görünen sıcak bir ofis. Bütün modeller kodla üretilir; hazır model, doku ya da ses dosyası
@@ -225,6 +260,8 @@ yoksa sayfa bozulmaz, liste kullanılmaya devam eder. İşletim sisteminde "hare
   adı**, odaklan, takip et, gözünden bak, konuş.
 - **Ayarlar:** kalite, hareketler, etiketler, kameranın kendiliğinden dönmesi, tema, dil, kısayol listesi. Hatırlanır.
 - **Bağlantı yoksa** ne yapılacağını söyleyen bir ekran çıkar, servis gelince kendiliğinden bağlanır.
+- **Yeni sürüm:** izin sorusu, "çıktı" düğmesi, sürüm penceresi ve ayarlardaki açma kapama 4. bölümdeki "Yeni sürümler"
+  kurallarına uyar. Bunların hiçbiri demoda ve tanıtım sayfasında görünmez.
 - Klavye ile kullanılabilir, odak görünür, renk tek başına bilgi taşımaz.
 - Telefon boyutunda da kullanılır: 320 px genişlikten başlayarak, dik ve yan. Yan tutulunca ofis ile liste yan yana
   durur. Hiçbir şey kesilmez, yana kaydırma olmaz, dokunulacak yerler en az 44 px yüksektir.
@@ -292,8 +329,8 @@ temalarla değişir).
 
 ## 9. Bitti sayılması için
 
-- Durum hesabı, hook'un veri ayıklaması, ayar dosyası düzenleme, servis güvenliği, dil eksikleri, ad/görünüm uyumu
-  ve masa tenisi kuralı testlidir.
+- Durum hesabı, hook'un veri ayıklaması, ayar dosyası düzenleme, servis güvenliği, güncelleme ve geri dönüşü, dil
+  eksikleri, ad/görünüm uyumu ve masa tenisi kuralı testlidir.
 - Tip denetimi, kod denetimi, testler ve derleme temizdir; Windows'ta hepsi geçer.
 - README, kurulum, gizlilik ve sorun giderme belgeleri kodla aynı şeyi söyler.
 

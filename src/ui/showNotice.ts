@@ -1,11 +1,13 @@
 import { create } from 'zustand';
-import type { FailureCode } from '../core/protocol';
+import type { FailureCode, UpdateFailure } from '../core/protocol';
 
 type NoticeText =
   | 'camera.followNobody'
   | 'conversation.demo'
   | 'conversation.nothing'
   | 'conversation.failed'
+  | 'update.installed'
+  | `update.${UpdateFailure}`
   | `failure.${FailureCode}`;
 
 const SHOWN_MS = 9_000;

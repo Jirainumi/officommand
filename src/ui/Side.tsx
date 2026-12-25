@@ -9,6 +9,7 @@ import { Icon } from './Icon';
 import { Segmented } from './Segmented';
 import styles from './Side.module.css';
 import { uiTexts } from './texts';
+import { UpdateQuestion } from './Updates';
 import { useNames } from './words';
 
 /** Agents or activity, both narrowed by the same filter. */
@@ -36,6 +37,7 @@ export function Side() {
         <FilterPicker agents={agents} filter={filter} onChange={setFilter} />
       </div>
       <div className={styles.scroll}>
+        <UpdateQuestion />
         {view === 'agents' ? (
           <AgentList agents={agents.filter((agent) => matches(filter, agent))} onOpen={select} />
         ) : (

@@ -18,7 +18,17 @@ export const ROUTES = {
   proof: '/api/proof',
   /** Trades a one-time code for the key of the browsers. */
   enter: '/api/enter',
+  /** The answer to the question whether to look for new versions. */
+  allowUpdates: '/api/allow-updates',
+  /** Installs the version that the service has found. */
+  update: '/api/update',
 } as const;
+
+/** Where new versions come from. Fixed on purpose: no setting leads anywhere else. */
+export const REPOSITORY = 'Jirainumi/officommand';
+/** The same one. Unlike a name, it can never belong to somebody else. */
+export const REPOSITORY_ID = 1510590439;
+export const releasePage = (version: string) => `https://github.com/${REPOSITORY}/releases/tag/v${version}`;
 
 /** Stands before the one-time code in an address. A browser never sends this part of an address to anybody. */
 export const CODE_MARK = '#code=';

@@ -169,11 +169,36 @@ These environment variables replace the usual places. Set them for Claude Code a
 | `OFFICOMMAND_DATA_DIR` | `~/.officommand` |
 | `CLAUDE_CONFIG_DIR` | `~/.claude`; this is Claude Code's own variable |
 
-## Update or move
+## Update
 
-Before an update run `npm run stop`, and after it `npm run setup`. It keeps your settings and renews the copy of the
-hook. Then start the office again. An office that is still running from before the update may not be recognised as yours;
+### With the button
+
+From version 0.10.0 on, the office asks once whether it may look for new versions. If you agree, it asks GitHub once a
+day; see [privacy](privacy.md#looking-for-new-versions). When there is one, a button appears at the top. It shows what
+changed, and "Update" does the rest: the office closes for a moment and comes back with the new version. Your agents go on
+working meanwhile, and the page reconnects by itself. If the new version does not start, the old one comes back.
+
+- After an update the office runs in the background, also if you had started it in a terminal. To stop it:
+  `npm run stop`.
+- The new version is in `~/.officommand/versions`. The project folder stays as it is, and you still need it: all commands
+  and autostart begin there and hand over to the newer version. If the version in the project folder is the same or newer,
+  that one runs.
+- If you have changed the program yourself, the office shows the commands for an update by hand instead of the button, and
+  always runs your copy. It notices this only in a folder that you downloaded with Git. A copy from another repository,
+  such as your own fork, counts as changed, and so does one for which Git gives no answer.
+- To go back to the version in the project folder, run `npm run stop`, delete `~/.officommand/versions` and start again.
+
+### By hand
+
+1. `npm run stop`
+2. With Git: `git pull`. Without: put the folder from the new ZIP in place of the old one.
+3. `npm run setup`, which keeps your settings and renews the copy of the hook
+4. `npm start`
+
+An office that is still running from before the update may not be recognised as yours;
 see [troubleshooting](troubleshooting.md#the-office-on-the-port-is-not-the-one-of-this-data-folder).
+
+## Move
 
 The hooks point to the data folder, not to this project folder, so they still work after you moved the project folder.
 They also contain the place of Node.js. If you moved that, `npm run hooks -- status` says "not up to date", and `npm run

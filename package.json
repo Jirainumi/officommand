@@ -1,6 +1,6 @@
 {
   "name": "officommand",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "description": "See your Claude Code sessions and subagents at work in a 3D office on your own computer.",
   "author": "Jirainumi",
   "license": "MIT",
@@ -23,6 +23,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "build": "vite build && vite build -c vite.hook.config.ts && vite build -c vite.cli.config.ts",
+    "bundle": "npm run build && node tools/bundle.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {

@@ -2,6 +2,8 @@ import { flushSync } from 'react-dom';
 import { useOffice } from '../client';
 
 export const TALK_BUTTON = 'talk';
+export const SETTINGS_BUTTON = 'open-settings';
+export const UPDATE_PANEL = 'update';
 export const rowId = (agentId: string) => `row-${agentId}`;
 
 export function closeChat() {

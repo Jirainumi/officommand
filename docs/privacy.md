@@ -1,7 +1,7 @@
 # Privacy
 
-Once its npm packages are installed, Officommand makes no requests to the internet. There is one exception, which is
-off by default: [talking to an agent](#talking-to-an-agent).
+Once its npm packages are installed, Officommand makes no requests to the internet. There are two exceptions, both off by
+default: [talking to an agent](#talking-to-an-agent) and [looking for new versions](#looking-for-new-versions).
 
 ## What the hook passes on
 
@@ -120,6 +120,15 @@ Only if you switch it on with `npm run autostart -- on`:
 `npm run autostart -- off` deletes all of this except the log. `npm run remove` does the same, and deletes the log
 together with the data folder, if you agree.
 
+### New versions
+
+- `~/.officommand/updates.json`: your answer to the question, when to ask next, the latest release that was found with its
+  notes, and why the last update failed, if it did
+- After an update: `~/.officommand/versions` with the downloaded program, `version` with its number, and
+  `background.mjs`, which starts it without a window. What it has to say goes to `autostart.log`, described above.
+
+`npm run remove` deletes all of this together with the data folder, if you agree.
+
 ### The copy of the office
 
 `~/.officommand/office.json` lets the office continue after a restart. It is a readable text file on your computer, is
@@ -153,6 +162,23 @@ Off unless you set `chat` to `true` in the settings. Then you can ask an agent w
   account.**
 - It works only from a page opened directly on this computer, not through a proxy or tunnel that identifies itself.
   One question at a time, ten in five minutes, 500 characters each, and at most 90 seconds per answer.
+
+## Looking for new versions
+
+Off until you answer the question in the office with yes. You can change the answer in the settings menu.
+
+- The local service then asks GitHub for the latest release of this project, at most once a day. If it reaches nobody, it
+  tries again after an hour, and after a download that failed it asks once more. The page itself connects to no other
+  address.
+- GitHub sees your IP address and that a program called `officommand` asks. Nothing about you, your agents, your projects
+  or the version you use is sent.
+- When you press "Update", the service downloads one file from the release on GitHub. It installs the file only if its
+  checksum is the one GitHub states, the version is newer and the program in it has started once. Nothing is ever
+  installed without your click.
+- The new version goes to `~/.officommand/versions`. Your project folder is not changed.
+- Like with every program that you download, you trust its author here: whoever controls the project on GitHub decides
+  what a new version contains. If you would rather look at each change first, answer no and
+  [update by hand](installation.md#by-hand).
 
 ## Opening a conversation
 

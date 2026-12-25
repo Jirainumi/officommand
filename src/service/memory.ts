@@ -1,13 +1,11 @@
 import { readFileSync, statSync } from 'node:fs';
-import { rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { OfficeEngine } from '../core/engine';
 import { MAX_SAVED_LENGTH, parseOffice, serializeOffice } from '../core/saved';
+import { writeWhole } from './disk';
 
 export const OFFICE_FILE = 'office.json';
-/** Written first and then renamed, so that the real file is always complete. */
-export const OFFICE_DRAFT = 'office.json.tmp';
 
 const SECOND = 1_000;
 const GAP = 3 * SECOND;
@@ -25,7 +23,6 @@ export function officeMemory(
   { fileNames, warn }: { fileNames: boolean; warn: (line: string) => void },
 ) {
   const path = join(folder, OFFICE_FILE);
-  const draft = join(folder, OFFICE_DRAFT);
   let changed = false;
   let startedAt = 0;
   let writing: Promise<void> | null = null;
@@ -35,9 +32,7 @@ export function officeMemory(
     changed = false;
     startedAt = Date.now();
     try {
-      // `flush`: without it a power cut can leave a renamed but empty file.
-      await writeFile(draft, serializeOffice(engine.save(startedAt)), { mode: 0o600, flush: true });
-      await replace(draft, path);
+      await writeWhole(path, serializeOffice(engine.save(startedAt)));
     } catch (error) {
       changed = true;
       if (warned) return;
@@ -85,16 +80,4 @@ export function officeMemory(
       await Promise.race([last(), wait(LAST_CHANCE, undefined, { ref: false })]);
     },
   };
-}
-
-/** On Windows a virus scanner can hold a file for a moment. */
-async function replace(from: string, to: string): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await rename(from, to);
-    } catch (error) {
-      if (attempt === 5) throw error;
-      await wait(50);
-    }
-  }
 }

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { z } from '../core/schema';
+import { PROGRAM_FILES } from '../service/bundle';
 import launcher from './autostart-launcher.mjs?raw';
 import { Problem, type DataFolder } from './data';
 import { nodeCommand } from './hooks';
@@ -9,7 +10,7 @@ import { startupEntry, type StartupEntry } from './startup-entry';
 
 export interface AutostartOptions {
   data: DataFolder;
-  /** Folder with the built program. */
+  /** Folder with the built program in the project, also when a downloaded version runs. */
   dist: string;
   port: number;
   say: (line: string) => void;
@@ -65,7 +66,7 @@ export async function autostartOn(options: AutostartOptions): Promise<void> {
 
   const env: Record<string, string> = { OFFICOMMAND_DATA_DIR: data.dir };
   if (process.env.OFFICOMMAND_PORT) env.OFFICOMMAND_PORT = process.env.OFFICOMMAND_PORT;
-  const files = ['cli/main.mjs', 'web/index.html', 'hook/hook.mjs'].map((file) => join(dist, file));
+  const files = PROGRAM_FILES.map((file) => join(dist, file));
   writeFileSync(data.launcher, launcher, { mode: 0o600 });
   writeFileSync(data.autostart, JSON.stringify({ files, env }, null, 2), { mode: 0o600 });
 
@@ -95,7 +96,7 @@ async function startHidden(
 ): Promise<void> {
   const logged = existsSync(data.log) ? statSync(data.log).size : 0;
   entry.run(command);
-  if (await waitFor(data, port, 'us', patience)) return;
+  if (await waitFor(data, port, (occupant) => occupant === 'us', patience)) return;
   const log = existsSync(data.log) ? readFileSync(data.log).subarray(logged).toString('utf8').trim() : '';
   throw new Problem(`The office did not start in the background, so autostart stays off.\n${log || 'It left no message.'}`);
 }

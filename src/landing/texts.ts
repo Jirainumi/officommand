@@ -109,7 +109,7 @@ export const landingTexts = defineTexts({
     'data.saved':
       'So that your agents survive a restart, the service keeps one small file in its data folder on this computer. It holds only what the office can show anyway, such as names, states, projects, conversation names and the latest activity. Nothing listed under “Never leaves the hook” is in it.',
     'data.talk':
-      'Only one thing ever goes over the internet, and only if you turn it on: when you ask an agent something, your question and the conversation so far go to Anthropic through Claude Code.',
+      'Two things use the internet, each only if you turn it on. When you ask an agent something, your question and the conversation so far go to Anthropic through Claude Code. When you let the office look for new versions, it asks GitHub once a day. GitHub sees your IP address, but nothing about your agents.',
 
     'install.title': 'Setup',
     'install.text':
@@ -270,7 +270,7 @@ export const landingTexts = defineTexts({
     'data.saved':
       'Servis, yeniden başlayınca ajanların kaybolmasın diye bu bilgisayardaki veri klasöründe küçük bir dosya tutar. İçinde yalnız ofisin zaten gösterebildikleri var: ad, durum, proje, sohbet adı ve son hareketler gibi. Hook’tan hiç çıkmayanlar orada da yoktur.',
     'data.talk':
-      'İnternete yalnız bir durumda bir şey gider, o da sen açarsan: bir ajana soru sorduğunda sorun ve o ana kadarki sohbet, Claude Code üzerinden Anthropic’e gider.',
+      'İnternet yalnız iki şey için kullanılır, ikisi de sen açarsan. Bir ajana soru sorduğunda sorun ve o ana kadarki sohbet, Claude Code üzerinden Anthropic’e gider. Yeni sürümlere bakmasına izin verirsen ofis günde bir kez GitHub’a sorar. GitHub IP adresini görür, ajanların hakkında hiçbir şey görmez.',
 
     'install.title': 'Kurulum',
     'install.text':

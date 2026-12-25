@@ -10,6 +10,7 @@ import { Segmented } from './Segmented';
 import { Settings } from './Settings';
 import { uiTexts } from './texts';
 import styles from './TopBar.module.css';
+import { Update } from './Updates';
 
 export function TopBar() {
   const t = useTexts(uiTexts);
@@ -38,14 +39,15 @@ export function TopBar() {
         ]}
         onChange={switchMode}
       />
-      <p className={styles.counts}>
+      <div className={styles.counts}>
         {connected && <span>{t('count.working', { count: working })}</span>}
         {waiting[0] && (
           <button className={styles.waiting} onClick={() => select(nextWaiting(agents, selectedId)!.id)}>
             {t('count.waiting', { count: waiting.length })}
           </button>
         )}
-      </p>
+        <Update />
+      </div>
       <div className={styles.tools}>
         <ThemePicker className={styles.theme} />
         <LanguagePicker className={styles.language} />

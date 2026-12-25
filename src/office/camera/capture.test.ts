@@ -26,7 +26,7 @@ function browser() {
   return { page, canvas: canvas as unknown as HTMLElement, grant, escape: () => hold(null), isHeld: () => holder !== null };
 }
 
-const source = { open: () => () => {}, ask: async () => {}, openConversation: async () => {} };
+const source = { open: () => () => {}, ask: async () => {}, openConversation: async () => {}, allowUpdates: async () => {}, update: async () => {} };
 let chrome: ReturnType<typeof browser>;
 let office: ReturnType<typeof createOfficeStore>;
 let stop: () => void;

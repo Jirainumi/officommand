@@ -1,4 +1,5 @@
-// Windows runs this file when you sign in. "npm run autostart -- off" removes it.
+// Runs the office without a window. As autostart.mjs, Windows starts it when you sign in, and "npm run autostart -- off"
+// removes it. As background.mjs, an update uses it: the program to run and its arguments then follow the name.
 // It lives in the data folder, apart from the program, so that it can still say what is wrong when that is gone.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
@@ -31,7 +32,10 @@ process.on('uncaughtException', (error) => {
   process.exit(1);
 });
 
-const { files, env } = JSON.parse(readFileSync(near('autostart.json'), 'utf8'));
+const [program, ...args] = process.argv.slice(2);
+const { files, env } = program
+  ? { files: [program], env: {} }
+  : JSON.parse(readFileSync(near('autostart.json'), 'utf8'));
 const missing = files.find((file) => !existsSync(file));
 if (missing) {
   note(
@@ -40,6 +44,6 @@ if (missing) {
   );
 } else {
   Object.assign(process.env, env);
-  process.argv = [process.execPath, files[0], 'start', '--no-open', '--no-code'];
+  process.argv = [process.execPath, files[0], ...(program ? args : ['start', '--no-open', '--no-code'])];
   await import(pathToFileURL(files[0]).href);
 }

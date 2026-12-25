@@ -6,10 +6,12 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { OfficeEngine } from '../core/engine';
 import { hookEventSchema } from '../core/event';
 import {
+  allowUpdatesSchema,
   chatRequestSchema,
   conversationUrl,
   enterSchema,
   openConversationSchema,
+  updateSchema,
   type ChatEvent,
   type FailureCode,
   type LiveMessage,
@@ -23,6 +25,7 @@ import { askClaude, CHAT_SETTINGS, CHAT_SETTINGS_FILE, sessionStatuses } from '.
 import { staticFiles } from './files';
 import { rateLimit } from './limits';
 import { officeMemory } from './memory';
+import { officeUpdates, type UpdateOptions } from './updates';
 
 /** Lets the start command tell this service from any other program on the port. */
 export const HEALTH_ROUTE = '/api/health';
@@ -45,8 +48,9 @@ export interface ServiceOptions {
   openAddress: (address: string) => void;
   /** Tells the user about a problem that does not stop the service. */
   warn: (line: string) => void;
-  /** Somebody who has the token wants the service to end. */
-  onStop: () => void;
+  /** Somebody who has the token wants the service to end. With a version, that one takes over. */
+  onStop: (next: string | null) => void;
+  updates: UpdateOptions;
   env?: NodeJS.ProcessEnv;
   chatTimeoutMs?: number;
   lookEveryMs?: number;
@@ -98,6 +102,8 @@ export async function startService(options: ServiceOptions) {
   const allowOpening = rateLimit(5, 30 * SECOND);
   const allowQuestion = rateLimit(10, 5 * 60 * SECOND);
   const allowEntering = rateLimit(20, 60 * SECOND);
+  const allowAnswer = rateLimit(5, 60 * SECOND);
+  const allowUpdate = rateLimit(5, 10 * 60 * SECOND);
   const codes = oneTimeCodes(MAX_CODES, CODE_SECONDS * SECOND);
   const key = browserKey(token);
   const answers = new Set<AbortController>();
@@ -110,16 +116,25 @@ export async function startService(options: ServiceOptions) {
   // ---- sending the office to the viewers
 
   let shown = '';
-  const message = (snapshot: string, remote: boolean) =>
-    `${snapshot.slice(0, -1)},"service":${JSON.stringify({ version: VERSION, chat: chat && !remote } satisfies LiveMessage['service'])}}`;
+  const message = (snapshot: string, remote: boolean) => {
+    const about: LiveMessage['service'] = {
+      version: VERSION,
+      chat: chat && !remote,
+      updates: remote ? null : updates.info(),
+    };
+    return `${snapshot.slice(0, -1)},"service":${JSON.stringify(about)}}`;
+  };
   const send = (socket: WebSocket, remote: boolean) => {
     if (socket.bufferedAmount < MAX_BACKLOG_BYTES) socket.send(message(shown, remote));
+  };
+  const sendToAll = () => {
+    for (const [socket, { remote }] of viewers) send(socket, remote);
   };
   const publish = () => {
     const snapshot = JSON.stringify(engine.snapshot(Date.now()));
     if (snapshot === shown) return;
     shown = snapshot;
-    for (const [socket, { remote }] of viewers) send(socket, remote);
+    sendToAll();
   };
   let gathering: NodeJS.Timeout | undefined;
   const publishSoon = () => {
@@ -128,6 +143,8 @@ export async function startService(options: ServiceOptions) {
       publish();
     }, GATHER_MS);
   };
+
+  const updates = officeUpdates(dataFolder, options.updates, { env, onChange: sendToAll, warn: options.warn });
 
   // ---- looking whether the user has answered, which no event reports
 
@@ -154,6 +171,13 @@ export async function startService(options: ServiceOptions) {
   // ---- requests
 
   const presents = (req: IncomingMessage, secret: string) => isSame(req.headers.authorization ?? '', `Bearer ${secret}`);
+  /** Only for our own pages, on this computer and with the key. */
+  const forPages: Record<string, typeof answer | undefined> = {
+    [ROUTES.openConversation]: openConversation,
+    [ROUTES.chat]: answer,
+    [ROUTES.allowUpdates]: allowUpdates,
+    [ROUTES.update]: update,
+  };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!isOwnHost(req.headers.host, port)) throw new Refused(421, 'forbidden');
@@ -184,7 +208,7 @@ export async function startService(options: ServiceOptions) {
       }
       if (pathname === STOP_ROUTE) {
         await body(req, z.strictObject({}));
-        res.writeHead(204, { connection: 'close' }).end(options.onStop);
+        res.writeHead(204, { connection: 'close' }).end(() => options.onStop(updates.next()));
         return;
       }
       if (closing) throw new Refused(503, 'unreachable');
@@ -201,13 +225,25 @@ export async function startService(options: ServiceOptions) {
       if (!codes.use(code, Date.now())) throw new Refused(403, 'forbidden');
       return reply(res, 200, { key });
     }
-    if (pathname === ROUTES.openConversation || pathname === ROUTES.chat) {
-      if (!isOwnOrigin(req.headers.origin, port) || isRemote(req) || !presents(req, key)) {
-        throw new Refused(403, 'forbidden');
-      }
-      return pathname === ROUTES.chat ? answer(req, res) : openConversation(req, res);
-    }
-    reply(res, 404, 'Not found');
+    const serve = forPages[pathname];
+    if (!serve) return reply(res, 404, 'Not found');
+    if (!isOwnOrigin(req.headers.origin, port) || isRemote(req) || !presents(req, key)) throw new Refused(403, 'forbidden');
+    return serve(req, res);
+  }
+
+  async function allowUpdates(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const { allowed } = await body(req, allowUpdatesSchema);
+    if (!allowAnswer(Date.now())) throw new Refused(429, 'tooMany');
+    updates.allow(allowed);
+    res.writeHead(204).end();
+  }
+
+  async function update(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const { version } = await body(req, updateSchema);
+    if (!allowUpdate(Date.now())) throw new Refused(429, 'tooMany');
+    const refusal = await updates.install(version);
+    if (refusal) throw new Refused(409, refusal);
+    res.writeHead(202).end();
   }
 
   const findAgent = (id: string) => engine.snapshot(Date.now()).agents.find((agent) => agent.id === id);
@@ -300,12 +336,14 @@ export async function startService(options: ServiceOptions) {
   // Not earlier: when the port is taken, the file belongs to the service that has it. Nobody can have connected
   // yet, because all this happens before Node.js looks at the network again.
   memory.restore();
+  void updates.start();
   publish();
   // States also change by the mere passing of time. Not started earlier either: when the port is taken, nothing
   // may keep the process alive.
   const clock = setInterval(() => {
     publish();
     memory.tick();
+    updates.tick();
   }, SECOND);
   const looks = setInterval(() => void look(), lookEveryMs);
 
@@ -324,7 +362,7 @@ export async function startService(options: ServiceOptions) {
     for (const abort of answers) abort.abort();
     for (const viewer of viewers.keys()) viewer.close(1001);
     // While the port is still ours: whoever gets it next may read the file at once.
-    await memory.finish();
+    await Promise.all([memory.finish(), updates.finish()]);
     const closed = new Promise((resolve) => server.close(resolve));
     setTimeout(() => {
       for (const viewer of sockets.clients) viewer.terminate();

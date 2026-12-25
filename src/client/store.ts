@@ -70,6 +70,9 @@ export interface OfficeState {
   ask(question: string): Promise<void>;
   /** Rejects with a `Refusal`. */
   openConversation(sessionId: string): Promise<void>;
+  /** Both reject with a `Refusal`. What comes of it is in `service.updates`. */
+  allowUpdates(allowed: boolean): Promise<void>;
+  update(version: string): Promise<void>;
   change(settings: Partial<Settings>): void;
 }
 
@@ -215,6 +218,8 @@ export function createOfficeStore({ sources, storage, browserLanguage }: Environ
       },
 
       openConversation: (sessionId) => sources[get().mode].openConversation(sessionId),
+      allowUpdates: (allowed) => sources[get().mode].allowUpdates(allowed),
+      update: (version) => sources[get().mode].update(version),
 
       change(settings) {
         const next = { ...get().settings, ...settings };

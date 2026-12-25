@@ -16,6 +16,7 @@ import { uiTexts } from './texts';
 import { TopBar } from './TopBar';
 import { usePage } from './usePage';
 import { useShortcuts } from './useShortcuts';
+import { useNewVersion } from './useNewVersion';
 import { useNames } from './words';
 
 const OfficeView = lazy(() => import('../office/OfficeView'));
@@ -32,6 +33,7 @@ export function App() {
   const waiting = waitingAgents(agents);
 
   useShortcuts();
+  useNewVersion();
   usePage(waiting.length > 0 ? t('page.waiting', { count: waiting.length }) : 'Officommand');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

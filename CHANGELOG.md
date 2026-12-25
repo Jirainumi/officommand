@@ -4,6 +4,19 @@ Versions follow [Semantic Versioning](https://semver.org): the middle number goe
 with a fix. 0.9.0 is the first version with a published state of the code. The ones before it are steps of the
 development, numbered afterwards; they cannot be downloaded separately.
 
+## 0.10.0 (2026-12-25)
+
+- New versions with one button. The office asks once whether it may look for them. If you agree, it asks GitHub once a
+  day, shows what changed and updates itself when you say so. If the new version does not start, the old one comes back.
+  The files in your project folder are not touched
+- Copies of the program that you have changed yourself, or that come from another repository, are never replaced; the
+  office shows the commands instead
+- `remove` deletes nothing in a data folder that does not look like ours
+- README: how to download the program, with and without Git. Autostart can take two or three minutes after you sign in
+
+This version has to be installed by hand for the last time: run `npm run stop`, then `git pull` or put the
+folder from the new ZIP in place of the old one, then `npm run setup` and `npm start`.
+
 ## 0.9.2 (2026-12-25)
 
 Security and safety, found in a review of the whole program. Before the update run `npm run stop`.

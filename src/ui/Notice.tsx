@@ -1,4 +1,5 @@
 import { useTexts } from '../client';
+import { VERSION } from '../core/version';
 import controls from './controls.module.css';
 import { Icon } from './Icon';
 import styles from './Notice.module.css';
@@ -12,7 +13,7 @@ export function Notice() {
     <div role="status" className={styles.place}>
       {text && (
         <p className={styles.notice}>
-          {t(text)}
+          {text === 'update.installed' ? t(text, { version: VERSION }) : t(text)}
           <button className={controls.icon} aria-label={t('close')} onClick={() => showNotice(null)}>
             <Icon name="close" />
           </button>

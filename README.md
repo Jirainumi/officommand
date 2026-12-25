@@ -25,17 +25,19 @@
 </p>
 
 <p align="center">
-  Version 0.9.2 · MIT license · by Jirainumi · English and Turkish
+  Version 0.10.0 · MIT license · by Jirainumi · English and Turkish
 </p>
 
 Every agent is a character with a name and a look of its own. You can tell at a glance who is working, who is done
 and, above all, **who is waiting for you**.
 
 - 🏠 **Stays on your computer.** No cloud, no account, no telemetry. Once installed, it makes no requests to the
-  internet, unless you turn on talking to agents.
+  internet, unless you turn on talking to agents or the check for new versions.
 - 🪶 **A light touch on Claude Code.** The hooks run in the background, print nothing and always report success. Only
   the end of a session waits for its hook, normally a fraction of a second.
 - 🔁 **Picks up where it left off.** After a restart the agents, their names and what they did last are back.
+- 🎁 **New versions with one button.** If you allow it, the office looks for them once a day. You see what changed and
+  decide. If the new version does not start, the old one comes back.
 - 🌙 **There when you are.** It can start together with the computer, in the background and without a window. Off by
   default, Windows only for now.
 
@@ -160,8 +162,8 @@ Claude Code  →  hook  →  local service  →  your browser        all of it o
 The hook keeps a short list of fields and drops everything else before it leaves its process. Prompts, commands, tool
 inputs, outputs, file contents, paths, messages and raw error texts do not even reach the local service. The service
 listens on `127.0.0.1` only. It keeps a small copy of what the office shows in the data folder, to continue after a
-restart. File names and talking to agents are off until you turn them on. The full list is in
-[docs/privacy.md](docs/privacy.md).
+restart. File names, talking to agents and the check for new versions are off until you turn them on. The full list is
+in [docs/privacy.md](docs/privacy.md).
 
 ## Honest limits
 

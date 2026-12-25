@@ -15,7 +15,10 @@ import { DATA_FOLDER, DEFAULT_PORT } from '../core/runtime';
 import { z } from '../core/schema';
 import { MUTE } from '../hook/mute';
 import { CHAT_SETTINGS_FILE } from '../service/claude';
-import { OFFICE_DRAFT, OFFICE_FILE } from '../service/memory';
+import { draftOf } from '../service/disk';
+import { OFFICE_FILE } from '../service/memory';
+import { UPDATES_FILE } from '../service/updates';
+import { deleteVersions, VERSION_FILE, VERSIONS_FOLDER } from '../service/versions';
 
 /** A problem the user can solve. Shown as a plain sentence, without a stack trace. */
 export class Problem extends Error {}
@@ -32,10 +35,16 @@ export function dataFolder(env: Env = process.env) {
     installs: join(dir, 'installs.json'),
     chatSettings: join(dir, CHAT_SETTINGS_FILE),
     office: join(dir, OFFICE_FILE),
-    officeDraft: join(dir, OFFICE_DRAFT),
+    officeDraft: join(dir, draftOf(OFFICE_FILE)),
     launcher: join(dir, 'autostart.mjs'),
     autostart: join(dir, 'autostart.json'),
+    background: join(dir, 'background.mjs'),
     log: join(dir, 'autostart.log'),
+    updates: join(dir, UPDATES_FILE),
+    updatesDraft: join(dir, draftOf(UPDATES_FILE)),
+    version: join(dir, VERSION_FILE),
+    versionDraft: join(dir, draftOf(VERSION_FILE)),
+    versions: join(dir, VERSIONS_FOLDER),
     backups: join(dir, 'backups'),
   };
 }
@@ -79,13 +88,13 @@ export function prepareData(data: DataFolder, builtHook: string, env: Env = proc
  * Our hook always names this variable. In a folder without our hook, files with our names belong to somebody else.
  * Settings may be there: they are checked when they are read, and never replaced.
  */
-function refuseForeign(data: DataFolder): void {
+export function refuseForeign(data: DataFolder): void {
   if (existsSync(data.hook) && readFileSync(data.hook, 'utf8').includes(MUTE)) return;
   const shared = [data.dir, data.backups, data.config];
   const foreign = Object.values(data).filter((path) => !shared.includes(path) && existsSync(path));
   if (foreign.length === 0) return;
   throw new Problem(
-    `These files are in the way and do not look like ours. Nothing was changed:\n${foreign.join('\n')}\n` +
+    `These files are in the way and do not look like ours. They were left alone:\n${foreign.join('\n')}\n` +
       'Move them, or delete them if they are left over from Officommand. OFFICOMMAND_DATA_DIR can name another folder.',
   );
 }
@@ -129,10 +138,13 @@ const BACKUP_NAME = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-settings(\.local)?\.
 
 /** Deletes our own files by name. A folder itself goes only when nothing else is in it. */
 export function deleteData(data: DataFolder): void {
-  const { dir, backups, ...files } = data;
+  const { dir, backups, versions, hook, ...files } = data;
   const copies = existsSync(backups) ? readdirSync(backups).filter((name) => BACKUP_NAME.test(name)) : [];
   for (const path of [...Object.values(files), ...copies.map((name) => join(backups, name))]) rmSync(path, { force: true });
-  for (const folder of [backups, dir]) {
+  deleteVersions(dir, null);
+  // Last: without it, whatever could not be deleted would look like somebody else's.
+  rmSync(hook, { force: true });
+  for (const folder of [backups, versions, dir]) {
     try {
       rmdirSync(folder);
     } catch {

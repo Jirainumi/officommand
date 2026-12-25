@@ -9,29 +9,42 @@ export type Occupant = 'us' | 'foreign' | 'other' | 'nobody';
 
 const PATIENCE_MS = 2_000;
 
-/** Who answers on the port. */
-export async function whoIsThere(data: DataFolder, port: number): Promise<Occupant> {
-  const occupant = await new Promise<Occupant>((resolve) => {
+/** What whoever is on the port says about itself, or `null` when the port is free. */
+const healthOn = (port: number) =>
+  new Promise<string | null>((resolve) => {
     const req = get(`http://127.0.0.1:${port}${HEALTH_ROUTE}`, { timeout: PATIENCE_MS, agent: false }, (res) => {
       let body = '';
       res.setEncoding('utf8').on('data', (chunk: string) => {
         body += chunk;
         if (body.length > 1_000) res.destroy();
       });
-      res.on('close', () => resolve(body.includes(`"service":"${HEALTH.service}"`) ? 'us' : 'other'));
+      res.on('close', () => resolve(body));
     });
     req.on('timeout', () => req.destroy());
-    req.on('error', ({ code }: NodeJS.ErrnoException) =>
-      resolve(code === 'ECONNREFUSED' ? 'nobody' : 'other'),
-    );
+    req.on('error', ({ code }: NodeJS.ErrnoException) => resolve(code === 'ECONNREFUSED' ? null : ''));
   });
+
+/** Who answers on the port. */
+export async function whoIsThere(data: DataFolder, port: number): Promise<Occupant> {
+  const health = await healthOn(port);
+  if (health === null) return 'nobody';
+  if (!health.includes(`"service":"${HEALTH.service}"`)) return 'other';
   // Anybody can say that name.
-  return occupant === 'us' && !(await isOurOffice(port, tokenIn(data), PATIENCE_MS)) ? 'foreign' : occupant;
+  return (await isOurOffice(port, tokenIn(data), PATIENCE_MS)) ? 'us' : 'foreign';
 }
 
-export async function waitFor(data: DataFolder, port: number, whom: Occupant, ms: number): Promise<boolean> {
+/** Whether our own office answers in this very version. */
+export const isRunning = async (data: DataFolder, port: number, version: string): Promise<boolean> =>
+  (await healthOn(port))?.includes(`"version":"${version}"`) === true && (await whoIsThere(data, port)) === 'us';
+
+export async function waitFor(
+  data: DataFolder,
+  port: number,
+  isRight: (occupant: Occupant) => boolean,
+  ms: number,
+): Promise<boolean> {
   for (const end = Date.now() + ms; Date.now() < end; await wait(150)) {
-    if ((await whoIsThere(data, port)) === whom) return true;
+    if (isRight(await whoIsThere(data, port))) return true;
   }
   return false;
 }
@@ -67,7 +80,7 @@ export async function stopRunning(data: DataFolder, port: number): Promise<strin
   }
   // No answer means that it ended in the meantime.
   await tell(data, port, STOP_ROUTE, {});
-  // The port becomes free only after everything has been saved.
-  if (!(await waitFor(data, port, 'nobody', 10_000))) throw new Problem('The office was asked to stop but is still running.');
-  return 'Officommand was stopped.';
+  // The port becomes free only after everything has been saved. Another program may take it at once.
+  if (await waitFor(data, port, (occupant) => occupant !== 'us', 10_000)) return 'Officommand was stopped.';
+  throw new Problem('The office was asked to stop but is still running.');
 }

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROGRAM_FILES } from '../service/bundle';
 import { autostartOff, autostartOn, autostartStatus, startsThis, startupCommand } from './autostart';
 import { dataFolder } from './data';
 import { startupEntry, type StartupEntry } from './startup-entry';
@@ -24,7 +25,7 @@ beforeEach(async () => {
   const data = dataFolder({ OFFICOMMAND_DATA_DIR: join(root, 'data') });
   mkdirSync(data.dir);
   const dist = join(root, 'project', 'dist');
-  for (const file of ['cli/main.mjs', 'web/index.html', 'hook/hook.mjs']) {
+  for (const file of PROGRAM_FILES) {
     mkdirSync(join(dist, file, '..'), { recursive: true });
     writeFileSync(join(dist, file), '');
   }
@@ -175,14 +176,14 @@ describe('switching on', () => {
 });
 
 describe('the launcher', () => {
-  const launch = async (program: string, files = ['cli/main.mjs']) => {
+  const launch = async (program: string, files = ['cli/main.mjs'], args: string[] = []) => {
     const { data, dist } = options;
     const { default: launcher } = await import('./autostart-launcher.mjs?raw');
     writeFileSync(data.launcher, launcher);
     writeFileSync(join(dist, 'cli/main.mjs'), program);
     const env = { OFFICOMMAND_X: 'ğ' };
     writeFileSync(data.autostart, JSON.stringify({ files: files.map((file) => join(dist, file)), env }));
-    const { status: code, stdout, stderr } = spawnSync(process.execPath, [data.launcher], { encoding: 'utf8' });
+    const { status: code, stdout, stderr } = spawnSync(process.execPath, [data.launcher, ...args], { encoding: 'utf8' });
     return { code, output: stdout + stderr, log: readFileSync(data.log, 'utf8') };
   };
 
@@ -191,6 +192,13 @@ describe('the launcher', () => {
     const { code, output, log } = await launch(program);
     expect([code, output]).toEqual([0, '']);
     expect(log).toMatch(/^\d{4}-\S+Z {2}start --no-open --no-code ğ\n$/);
+  });
+
+  it('runs another program for an update, with other arguments and what it finds around it', async () => {
+    const program = `process.stdout.write([...process.argv.slice(2), String(process.env.OFFICOMMAND_X)].join(' '))`;
+    const main = join(options.dist, 'cli/main.mjs');
+    const { code, log } = await launch(program, ['not/this/one.mjs'], [main, 'switch', '1.2.3']);
+    expect([code, log]).toEqual([0, expect.stringMatching(/ {2}switch 1\.2\.3 undefined\n$/)]);
   });
 
   it('says when the build is missing', async () => {

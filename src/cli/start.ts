@@ -1,16 +1,17 @@
+import { dirname } from 'node:path';
 import { CODE_MARK } from '../core/runtime';
+import { VERSION } from '../core/version';
 import { findClaude } from '../service/claude';
 import { openAddress } from '../service/open';
-import { CODE_ROUTE, CODE_SECONDS, startService, type Service } from '../service/server';
+import { CODE_ROUTE, CODE_SECONDS, startService, type Service, type ServiceOptions } from '../service/server';
 import { loadConfig, Problem, readToken, type DataFolder } from './data';
 import { foreignOffice, STARTED_BEFORE_UPDATE, tell, whoIsThere } from './running';
 
-export interface StartOptions {
+export interface StartOptions extends Pick<ServiceOptions, 'onStop' | 'updates'> {
   openBrowser: boolean;
   /** Prints an address with a one-time code when the browser is not opened. */
   showCode: boolean;
   say: (line: string) => void;
-  onStop: () => void;
 }
 
 const INSTALL_CLAUDE =
@@ -20,7 +21,7 @@ const INSTALL_CLAUDE =
 export async function start(
   data: DataFolder,
   webRoot: string,
-  { openBrowser, showCode, say, onStop }: StartOptions,
+  { openBrowser, showCode, say, onStop, updates }: StartOptions,
 ): Promise<Service | null> {
   const { port, chat, fileNames } = loadConfig(data);
   const letIn = (address: string, code: string) => {
@@ -44,6 +45,7 @@ export async function start(
       openAddress,
       warn: say,
       onStop,
+      updates,
     });
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
@@ -70,6 +72,7 @@ export async function start(
     );
   }
   say(`Officommand is running: ${service.address}/app/`);
+  say(`This is version ${VERSION}, from ${dirname(webRoot)}`);
   if (!chat) say(`Talking to agents is off. Turn it on in ${data.config}.`);
   else if (findClaude(process.env)) say('Talking to agents is on.');
   else say(`Talking to agents needs the Claude Code command line, which was not found. ${INSTALL_CLAUDE}`);

@@ -35,7 +35,7 @@ export function createDemoSource(language: () => Language): Source {
             title: translate(agent.title),
             task: translate(agent.task),
           })),
-          service: { version: VERSION, chat: true },
+          service: { version: VERSION, chat: true, updates: null },
         });
       };
 
@@ -58,6 +58,14 @@ export function createDemoSource(language: () => Language): Source {
 
     async openConversation() {
       throw new Refusal('notInOffice');
+    },
+
+    async allowUpdates() {
+      throw new Refusal('disabled');
+    },
+
+    async update() {
+      throw new Refusal('disabled');
     },
   };
 }

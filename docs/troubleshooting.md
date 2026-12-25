@@ -52,6 +52,26 @@ stopped.
   again.
 - You have deleted the token while it was running: end it as after an update.
 
+## No button for a new version
+
+- It appears only if you have agreed: settings menu, "Look for new versions".
+- The office looks once a day, or again after an hour if it could not reach GitHub. After you switch the setting off and
+  on again it looks at once.
+- The service has to reach `api.github.com` and `github.com` directly. It does not use a proxy. In a network that needs
+  one, [update by hand](installation.md#by-hand). It does not ask either while `NODE_TLS_REJECT_UNAUTHORIZED` is `0`,
+  because the answer could then come from anybody.
+
+## An update did not work
+
+The office says why, and the version from before goes on running. You can try again or
+[update by hand](installation.md#by-hand).
+
+- "Did not start": the new version gave no answer in time or ended right after its start, so the old one was started
+  again. `~/.officommand/autostart.log` says more. The same is shown when `~/.officommand/config.json` cannot be read.
+- If the office is gone altogether, start it with `npm start`.
+- If it ends again and again since an update, go back to the version in the project folder: `npm run stop`, delete
+  `~/.officommand/versions`, then `npm start`.
+
 ## The page is blank after an update
 
 The service lists the built pages once, when it starts. If you ran `npm run setup` or `npm run build` while it was

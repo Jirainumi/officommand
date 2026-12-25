@@ -1,4 +1,5 @@
 import {
+  anyVersionSchema,
   chatEventSchema,
   failureSchema,
   liveMessageSchema,
@@ -7,6 +8,7 @@ import {
 import { LIVE_PROTOCOL, NO_KEY, ROUTES } from '../core/runtime';
 import type { z } from '../core/schema';
 import { enter, isKnown, KEY_STORAGE, loadKey, takeCode } from './key';
+import { loadPageOf } from './page';
 import { Refusal, type Source } from './source';
 
 const FIRST_RETRY_MS = 500;
@@ -40,8 +42,12 @@ export const liveSource: Source = {
       socket.onmessage = ({ data }) => {
         if (stopped) return;
         const message = parseJson(liveMessageSchema, data);
-        // Something that does not speak our protocol, or a service newer than this page.
-        if (!message) return socket?.close();
+        if (!message) {
+          // A service that this page does not understand, whatever the user is doing, or no office at all.
+          const other = parseJson(anyVersionSchema, data);
+          if (other) loadPageOf(other.service.version);
+          return socket?.close();
+        }
         retries = 0;
         sink.link('open');
         sink.office(message);
@@ -94,6 +100,14 @@ export const liveSource: Source = {
 
   async openConversation(sessionId) {
     await post(ROUTES.openConversation, { sessionId });
+  },
+
+  async allowUpdates(allowed) {
+    await post(ROUTES.allowUpdates, { allowed });
+  },
+
+  async update(version) {
+    await post(ROUTES.update, { version });
   },
 };
 

@@ -1,32 +1,54 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
+import { isBuiltin } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { build } from 'vite';
+import { pathToFileURL } from 'node:url';
+import { build, type Rolldown } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { dependencies } from '../../package.json';
 import type { LiveMessage } from '../core/protocol';
 import { LIVE_PROTOCOL } from '../core/runtime';
+import { VERSION } from '../core/version';
 import { browserKey, proofFor } from '../hook/secrets';
+import { PROGRAM_FILES } from '../service/bundle';
 import { findClaude } from '../service/claude';
+import { NEXT, packBundle, releaseAnswer, speaks } from '../service/fake-release';
+import { installVersion, recordVersion, versionFolder } from '../service/versions';
+import launcher from './autostart-launcher.mjs?raw';
+import { dataFolder } from './data';
+import { whoIsThere } from './running';
+import { switchTo, type SwitchOptions } from './switch';
 
 let root: string;
 let home: string;
+/** The project folder whose program the tests run. */
+let project: string;
+let chunks: Rolldown.OutputChunk[];
 let env: NodeJS.ProcessEnv;
+let port: number;
 const started: ChildProcess[] = [];
 
-/** The built program, with its packages inside so that it runs from a temporary folder. */
+/** The built program, which carries its packages and so runs from a temporary folder. */
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'officommand komut satırı-'));
   const quiet = { logLevel: 'error' } as const;
-  await build({
-    ...quiet,
-    configFile: 'vite.cli.config.ts',
-    ssr: { noExternal: true },
-    build: { outDir: join(root, 'dist', 'cli') },
-  });
+  const cli = await build({ ...quiet, configFile: 'vite.cli.config.ts', build: { outDir: join(root, 'dist', 'cli') } });
+  chunks = (cli as Rolldown.RolldownOutput).output.filter((file) => file.type === 'chunk');
   await build({ ...quiet, configFile: 'vite.hook.config.ts', build: { outDir: join(root, 'dist', 'hook') } });
   mkdirSync(join(root, 'dist', 'web', 'app'), { recursive: true });
   writeFileSync(join(root, 'dist', 'web', 'index.html'), 'landing');
@@ -36,8 +58,10 @@ afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retry
 
 beforeEach(async () => {
   home = mkdtempSync(join(root, 'ev '));
+  project = root;
   const path = Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH')!;
   const folders = process.env[path]!.split(delimiter);
+  port = await freePort();
   env = {
     ...process.env,
     // Without Claude Code, so that no test ever starts the real one.
@@ -46,7 +70,7 @@ beforeEach(async () => {
     HOME: home,
     OFFICOMMAND_DATA_DIR: join(home, 'data'),
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
-    OFFICOMMAND_PORT: String(await freePort()),
+    OFFICOMMAND_PORT: String(port),
     OFFICOMMAND_STARTUP_KEY: `HKCU\\Software\\officommand-test-${process.pid}`,
     INIT_CWD: home,
   };
@@ -64,8 +88,9 @@ const freePort = () =>
   });
 
 function launch(...args: string[]) {
-  const child = spawn(process.execPath, [join(root, 'dist', 'cli', 'main.mjs'), ...args], {
+  const child = spawn(process.execPath, [join(project, 'dist', 'cli', 'main.mjs'), ...args], {
     env,
+    cwd: project,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   started.push(child);
@@ -79,7 +104,7 @@ async function run(...args: string[]) {
   const { seen, ended } = launch(...args);
   return { code: await ended, output: seen.output };
 }
-const officeAddress = () => `http://127.0.0.1:${env.OFFICOMMAND_PORT}`;
+const officeAddress = () => `http://127.0.0.1:${port}`;
 const token = () => readFileSync(join(home, 'data', 'token'), 'utf8').trim();
 const watch = () =>
   new WebSocket(`${officeAddress().replace('http', 'ws')}/live`, [LIVE_PROTOCOL, browserKey(token())], {
@@ -183,6 +208,20 @@ describe('setup and remove', () => {
     expect(existsSync(settings())).toBe(false);
     await run('remove', '--delete-data');
     expect(existsSync(local)).toBe(false);
+  });
+
+  it('deletes nothing in a folder that is not ours, but takes the hooks out', async () => {
+    await run('hooks', 'install');
+    const ours = readFileSync(settings(), 'utf8');
+    env.OFFICOMMAND_DATA_DIR = join(home, 'theirs');
+    const files = ['version', 'updates.json', join('versions', '1.2.3', 'x')];
+    mkdirSync(join(home, 'theirs', 'versions', '1.2.3'), { recursive: true });
+    for (const name of files) writeFileSync(join(home, 'theirs', name), 'theirs');
+    const { code, output } = await run('remove', '--delete-data');
+    expect([code, output]).toEqual([1, expect.stringMatching(/do not look like ours[^]*updates\.json/)]);
+    for (const name of files) expect(readFileSync(join(home, 'theirs', name), 'utf8')).toBe('theirs');
+    expect(ours).toContain('--officommand-hook');
+    expect(existsSync(settings()) && readFileSync(settings(), 'utf8')).not.toContain('--officommand-hook');
   });
 
   it('keeps files in the data folder that are not ours', async () => {
@@ -389,6 +428,18 @@ describe('stop', () => {
     expect(await run('stop')).toEqual({ code: 0, output: 'Officommand is not running.\n' });
   }, 15_000);
 
+  it('is done when the office is gone, also if another program takes the port at once', async () => {
+    const service = launch('start', '--no-open');
+    await expect.poll(() => service.seen.output, { timeout: 5_000 }).toContain('Ctrl+C');
+    const other = createServer((_, res) => res.end('something else'));
+    const grab = () => void other.listen(port, '127.0.0.1');
+    other.on('error', () => setTimeout(grab, 1));
+    grab();
+    expect(await run('stop')).toEqual({ code: 0, output: 'Officommand was stopped.\n' });
+    expect(other.listening).toBe(true);
+    other.close();
+  }, 20_000);
+
   it('leaves another program on the port alone and does not tell it the token', async () => {
     await run('setup', '--hooks', 'none');
     const heard: unknown[] = [];
@@ -442,4 +493,271 @@ describe('stop', () => {
       spawnSync('reg.exe', ['delete', env.OFFICOMMAND_STARTUP_KEY!, '/f'], { stdio: 'ignore' });
     }
   }, 40_000);
+});
+
+describe('an update', () => {
+  const data = () => dataFolder({ OFFICOMMAND_DATA_DIR: join(home, 'data') });
+  const versionThere = async (address = officeAddress()) => {
+    try {
+      return ((await (await fetch(`${address}/api/health`)).json()) as { version: string }).version;
+    } catch {
+      return null;
+    }
+  };
+  const post = (path: string, message: object) =>
+    fetch(`${officeAddress()}${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: officeAddress(),
+        authorization: `Bearer ${browserKey(token())}`,
+      },
+      body: JSON.stringify(message),
+    });
+  const updates = async () => {
+    const socket = watch();
+    const text = await new Promise((resolve) => socket.on('message', resolve));
+    socket.close();
+    return (JSON.parse(String(text)) as LiveMessage).service.updates!;
+  };
+  /** The program that was built for these tests, as it would be with another version in package.json. */
+  const filesOf = (version: string) =>
+    Object.fromEntries(
+      PROGRAM_FILES.map((path) => [
+        path,
+        readFileSync(join(root, 'dist', path), 'utf8').replaceAll(`"${VERSION}"`, `"${version}"`),
+      ]),
+    );
+
+  /** The new version with another program, as if it had just been unpacked. */
+  async function install(main: string) {
+    await run('setup', '--hooks', 'none');
+    const files = Object.entries({ ...filesOf(NEXT), 'cli/main.mjs': main });
+    await installVersion(data().dir, NEXT, new Map(files.map(([path, content]) => [path, Buffer.from(content)])));
+    writeFileSync(data().background, launcher);
+  }
+  /** What the process between the two versions does, with less patience. */
+  async function switchOver(more: Partial<SwitchOptions> = {}): Promise<string[]> {
+    const said: string[] = [];
+    const before = { ...process.env };
+    Object.assign(process.env, env);
+    try {
+      const say = (line: string) => said.push(line);
+      await switchTo(NEXT, { data: data(), dist: join(project, 'dist'), port, say, patience: 2_500, trial: 1_000, ...more });
+    } finally {
+      for (const name of Object.keys(env)) if (!(name in before)) delete process.env[name];
+      Object.assign(process.env, before);
+    }
+    return said;
+  }
+
+  /** Puts GitHub into every process from here on, the only way there is: in place of the `fetch` of Node.js. */
+  function publish(files: Record<string, string>): void {
+    const github = join(home, 'github');
+    const packed = packBundle({ files });
+    mkdirSync(github);
+    writeFileSync(join(github, 'bundle'), packed);
+    writeFileSync(join(github, 'release'), JSON.stringify(releaseAnswer(packed)));
+    const program = `import { readFileSync } from 'node:fs';
+      globalThis.fetch = async (address) =>
+        new Response(readFileSync(new URL(address.startsWith('https://api.') ? 'release' : 'bundle', import.meta.url)));`;
+    writeFileSync(join(github, 'fetch.mjs'), program);
+    env.NODE_OPTIONS = `--import=${pathToFileURL(join(github, 'fetch.mjs')).href}`;
+  }
+  /** Starts the office in a terminal and lets its page ask for the update. */
+  async function update(meanwhile = () => {}) {
+    const terminal = launch('start', '--no-open');
+    await expect.poll(() => terminal.seen.output, { timeout: 5_000 }).toContain('Ctrl+C');
+    meanwhile();
+    expect((await post('/api/allow-updates', { allowed: true })).status).toBe(204);
+    await expect.poll(async () => (await updates()).offer?.version, { timeout: 5_000 }).toBe(NEXT);
+    expect((await post('/api/update', { version: NEXT })).status).toBe(202);
+    return terminal;
+  }
+
+  beforeEach(() => {
+    project = join(home, 'project');
+    cpSync(join(root, 'dist'), join(project, 'dist'), { recursive: true });
+  });
+  afterEach(async () => {
+    project = root;
+    // What runs in the background is no child of ours. Some tests have changed where it is looked for.
+    Object.assign(env, { OFFICOMMAND_PORT: String(port), OFFICOMMAND_DATA_DIR: data().dir });
+    rmSync(data().config, { force: true });
+    await run('stop');
+    spawnSync('reg.exe', ['delete', env.OFFICOMMAND_STARTUP_KEY!, '/f'], { stdio: 'ignore' });
+  });
+
+  it('takes over from the terminal, and every command is the new version from then on', async () => {
+    publish(filesOf(NEXT));
+    const windows = process.platform === 'win32';
+    if (windows) {
+      expect((await run('autostart', 'on')).code).toBe(0);
+      await run('stop');
+    }
+    const terminal = await update();
+    await expect.poll(versionThere, { timeout: 30_000 }).toBe(NEXT);
+    expect(await terminal.ended).toBe(0);
+    expect(terminal.seen.output).toContain(`This is version ${VERSION}, from ${join(project, 'dist')}\n`);
+    expect(terminal.seen.output).toMatch(
+      new RegExp(`\\nVersion ${NEXT} takes over now and goes on without this window until you stop it with: npm run stop\\n$`),
+    );
+    await expect.poll(() => existsSync(data().version), { timeout: 5_000 }).toBe(true);
+    await expect.poll(updates, { timeout: 5_000 }).toMatchObject({ allowed: true, offer: null, step: null, failure: null });
+    expect(readFileSync(data().log, 'utf8')).toContain(`Version ${NEXT} has taken over.`);
+    expect((await run('--version')).output).toBe(`${NEXT}\n`);
+    expect((await run('start', '--no-open')).output).toContain('already running');
+    expect((await run('stop')).output).toBe('Officommand was stopped.\n');
+
+    const again = launch('start', '--no-open');
+    await expect.poll(() => again.seen.output, { timeout: 5_000 }).toContain('Ctrl+C');
+    expect(again.seen.output).toContain(`This is version ${NEXT}, from ${versionFolder(data().dir, NEXT)}\n`);
+    await run('stop');
+
+    if (windows) {
+      // Still the entry from before, which starts what is in the project folder.
+      expect((await run('autostart', 'status')).output).toMatch(/^Autostart is on\.\n/);
+      expect(readFileSync(data().autostart, 'utf8')).toContain(JSON.stringify(join(project, 'dist', 'cli', 'main.mjs')));
+      const moved = join(home, 'moved');
+      renameSync(project, moved);
+      project = moved;
+      expect((await run('autostart', 'status')).output).toContain('perhaps because the project folder was moved');
+      expect((await run('autostart', 'on')).output).toContain('running now, without a window');
+      expect(await versionThere()).toBe(NEXT);
+      expect((await run('autostart', 'off')).output).toContain('Autostart is off.');
+      await run('stop');
+    }
+
+    mkdirSync(join(project, '.git'));
+    expect((await run('--version')).output).toBe(`${VERSION}\n`);
+    rmSync(join(project, '.git'), { recursive: true });
+
+    expect((await run('remove', '--delete-data')).code).toBe(0);
+    expect(existsSync(data().dir)).toBe(false);
+  }, 60_000);
+
+  it('brings the old version back when the new one does not start, and the page can say so', async () => {
+    const files = filesOf(NEXT);
+    files['cli/main.mjs'] = `if (process.argv[2] === '--version') ${speaks(NEXT)}; else throw new Error('broken');`;
+    publish(files);
+    const terminal = await update();
+    expect(await terminal.ended).toBe(0);
+    await expect.poll(versionThere, { timeout: 30_000 }).toBe(VERSION);
+    expect(await updates()).toMatchObject({ offer: { version: NEXT }, step: null, failure: 'notStarted' });
+    expect(existsSync(data().version)).toBe(false);
+    expect((await run('--version')).output).toBe(`${VERSION}\n`);
+    expect(readFileSync(data().log, 'utf8')).toMatch(/did not start or did not stay\.[^]* comes back\./);
+  }, 45_000);
+
+  it('brings the old version back when the new one answers but ends soon after', async () => {
+    const files = filesOf(NEXT);
+    files['cli/main.mjs'] += `\nif (process.argv[2] === 'start') setTimeout(() => process.exit(3), 2_500);`;
+    publish(files);
+    await update();
+    await expect.poll(versionThere, { timeout: 30_000 }).toBe(NEXT);
+    // A page that has loaded itself for the new version does not take it for installed yet.
+    expect(await updates()).toMatchObject({ step: 'restarting', failure: null });
+    expect(existsSync(data().version)).toBe(false);
+    await expect.poll(versionThere, { timeout: 30_000 }).toBe(VERSION);
+    expect(await updates()).toMatchObject({ offer: { version: NEXT }, step: null, failure: 'notStarted' });
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect([existsSync(data().version), await versionThere()]).toEqual([false, VERSION]);
+  }, 45_000);
+
+  it('does not begin when the settings cannot be used any more', async () => {
+    publish(filesOf(NEXT));
+    const terminal = await update(() => writeFileSync(data().config, '{ "port": '));
+    await expect.poll(async () => (await updates()).failure, { timeout: 10_000 }).toBe('notStarted');
+    expect([await versionThere(), terminal.child.exitCode]).toEqual([VERSION, null]);
+    expect(terminal.seen.output).toContain(`The settings in ${data().config} cannot be used`);
+  }, 30_000);
+
+  it('keeps the port and the data folder of the office that is running', async () => {
+    publish(filesOf(NEXT));
+    const other = await freePort();
+    await run('setup', '--hooks', 'none');
+    const settle = (at: number) => writeFileSync(data().config, JSON.stringify({ port: at }));
+    settle(port);
+    delete env.OFFICOMMAND_PORT;
+    env.OFFICOMMAND_DATA_DIR = join('..', 'data');
+    await update(() => settle(other));
+    await expect.poll(versionThere, { timeout: 30_000 }).toBe(NEXT);
+    await expect.poll(() => existsSync(data().version), { timeout: 10_000 }).toBe(true);
+    expect(await versionThere(`http://127.0.0.1:${other}`)).toBeNull();
+
+    env.OFFICOMMAND_PORT = String(port);
+    expect((await run('stop')).output).toBe('Officommand was stopped.\n');
+    delete env.OFFICOMMAND_PORT;
+    // The next start is an ordinary one.
+    const again = launch('start', '--no-open');
+    await expect.poll(() => again.seen.output, { timeout: 5_000 }).toContain('Ctrl+C');
+    expect(again.seen.output).toContain(`is running: http://127.0.0.1:${other}/`);
+    expect(again.seen.output).toContain(`This is version ${NEXT}`);
+  }, 45_000);
+
+  it('ends a new version that starts but never answers', async () => {
+    const pid = join(home, 'pid');
+    await install(
+      `import { writeFileSync } from 'node:fs';
+      writeFileSync(${JSON.stringify(pid)}, String(process.pid));
+      setInterval(() => {}, 1_000);`,
+    );
+    const said = await switchOver();
+    expect(() => process.kill(Number(readFileSync(pid, 'utf8')), 0)).toThrow('ESRCH');
+    expect(said.slice(-2)).toEqual([`Version ${NEXT} did not start or did not stay.`, `Version ${VERSION} comes back.`]);
+    expect(await versionThere()).toBe(VERSION);
+    expect(await whoIsThere(data(), port)).toBe('us');
+  }, 45_000);
+
+  it('brings the old version back as soon as another program gives the port free again', async () => {
+    await install(filesOf(NEXT)['cli/main.mjs']!);
+    const old = launch('start', '--no-open');
+    await expect.poll(() => old.seen.output, { timeout: 5_000 }).toContain('Ctrl+C');
+    writeFileSync(data().updates, JSON.stringify({ allowed: true, nextTry: Date.now() + 60_000, found: null, failure: null }));
+
+    const other = createServer((_, res) => res.end('something else'));
+    const grab = () => void other.listen(port, '127.0.0.1');
+    other.on('error', () => setTimeout(grab, 1));
+    other.on('listening', () => setTimeout(() => (other.close(), other.closeAllConnections()), 3_000));
+    grab();
+    const said = await switchOver();
+    expect(said).toContain(`Another program has taken port ${port}. Waiting for it to go.`);
+    expect(await old.ended).toBe(0);
+    expect(await versionThere()).toBe(VERSION);
+    expect(existsSync(data().version)).toBe(false);
+    expect(JSON.parse(readFileSync(data().updates, 'utf8'))).toMatchObject({ failure: 'notStarted' });
+  }, 45_000);
+
+  it('gives up with a reason when the port is not given free, and leaves the other program alone', async () => {
+    await install(filesOf(NEXT)['cli/main.mjs']!);
+    const other = createServer((_, res) => res.end('something else'));
+    await new Promise<void>((resolve) => other.listen(port, '127.0.0.1', resolve));
+    const said = await switchOver({ retry: 1_500 });
+    expect(said.at(-1)).toBe(`Version ${VERSION} could not be started again. Start it with: npm start`);
+    expect(other.listening).toBe(true);
+    other.close();
+  }, 30_000);
+
+  it('does not bring back an office that was stopped again by command', async () => {
+    await install('process.exit(1);');
+    const back = switchOver({ trial: 4_000 });
+    await expect.poll(versionThere, { timeout: 10_000 }).toBe(VERSION);
+    expect((await run('stop')).output).toBe('Officommand was stopped.\n');
+    await back;
+    expect(await versionThere()).toBeNull();
+  }, 30_000);
+
+  it('works on when the version it has put in place cannot be read any more', async () => {
+    await install('half a fi');
+    await recordVersion(data().dir, NEXT);
+    expect(await run('--version')).toEqual({ code: 0, output: `${VERSION}\n` });
+  });
+
+  it('needs no package beside it, and every package inside is one whose license is shipped', () => {
+    expect(chunks.map(({ fileName }) => fileName)).toEqual(['main.mjs']);
+    expect(chunks[0]!.imports.filter((name) => !isBuiltin(name))).toEqual([]);
+    const inside = chunks[0]!.moduleIds.flatMap((id) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id)?.[1] ?? []);
+    expect([...new Set(inside)].sort()).toEqual(['jsonc-parser', 'ws', 'zod']);
+    expect(Object.keys(dependencies)).toEqual(expect.arrayContaining(inside));
+  });
 });
